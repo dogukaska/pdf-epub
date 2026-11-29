@@ -5,7 +5,7 @@ import { reconcilePage, buildBookVocab, makeScorer, correctWord, needsRescan, ap
 import { analyze } from "./lib/layout.js?v=20261126e";
 import { buildEpub } from "./lib/epub.js?v=20261126f";
 import { normalizeText, hasMojibake, fixMojibake, textQuality, typography, escapeXml } from "./lib/turkish.js?v=20261126e";
-import { clipboardFiles, pickClipboardPdf } from "./lib/clipboard.js?v=1";
+import { clipboardFiles, pickClipboardPdf } from "./lib/clipboard.js?v=2";
 
 const $ = (id) => document.getElementById(id);
 const state = { file: null, pdf: null, pages: null, scannedCovers: null, covers: null, sections: null };
@@ -27,36 +27,74 @@ drop.addEventListener("drop", (e) => { const f = e.dataTransfer.files[0]; if (f)
 const pasteButton = $("paste-pdf");
 const pastePanel = $("paste-panel");
 const pasteTarget = $("paste-target");
+const choosePdfButton = $("choose-pdf");
+let pendingPasteFiles = null;
 pasteButton.addEventListener("click", () => {
   pastePanel.hidden = false;
   pasteButton.setAttribute("aria-expanded", "true");
   pasteTarget.focus();
 });
-pasteTarget.addEventListener("input", () => { pasteTarget.value = ""; });
-
-document.addEventListener("paste", async (event) => {
-  const inPasteField = event.target === pasteTarget;
-  if (inPasteField) event.preventDefault();
-  else if (event.target.closest?.("input, textarea, select, [contenteditable]")) return;
-  if (converting) return;
-
-  const files = clipboardFiles(event.clipboardData);
-  if (!inPasteField && !files.length) return;
+choosePdfButton.addEventListener("click", () => $("file").click());
+pasteTarget.addEventListener("input", () => pasteTarget.replaceChildren());
+pasteTarget.addEventListener("drop", event => {
   event.preventDefault();
+  if (!converting) importPastedPdf(clipboardFiles(event.dataTransfer), true);
+});
+
+pasteTarget.addEventListener("beforeinput", event => {
+  event.preventDefault();
+  if (converting) return;
+  if (event.inputType === "insertFromPaste" || event.inputType === "insertFromPasteAsQuotation") {
+    const files = clipboardFiles(event.dataTransfer);
+    if (pendingPasteFiles) files.push(...pendingPasteFiles);
+    pendingPasteFiles = null;
+    importPastedPdf([...new Set(files)], true);
+  }
+});
+
+document.addEventListener("paste", event => {
+  const inPasteField = pasteTarget.contains(event.target);
+  if (!inPasteField && event.target.closest?.("input, textarea, select, [contenteditable]")) return;
+  if (converting) {
+    if (inPasteField) event.preventDefault();
+    return;
+  }
+  const files = clipboardFiles(event.clipboardData);
+  if (!inPasteField) {
+    if (!files.length) return;
+    event.preventDefault();
+    importPastedPdf(files, false);
+    return;
+  }
+  // Let WebKit supply attachments via beforeinput, even when paste offers a preview only.
+  pendingPasteFiles = files;
+  const request = ++pasteRequest;
+  const currentFile = fileRequest;
+  setTimeout(() => {
+    if (pendingPasteFiles === files) pendingPasteFiles = null;
+    if (request === pasteRequest && currentFile === fileRequest && !converting) importPastedPdf(files, true);
+  }, 0);
+});
+
+function showMissingPdf() {
+  $("file-status").textContent = "Tarayıcı bu kopyayı PDF dosyası olarak aktarmadı. Telegram’da PDF’yi paylaş menüsünden Dosyalar’a kaydedip buradan seçebilirsin.";
+}
+
+async function importPastedPdf(files, inPasteField) {
   const request = ++pasteRequest;
   const currentFile = fileRequest;
   const file = await pickClipboardPdf(files);
   if (request !== pasteRequest || currentFile !== fileRequest || converting) return;
 
   if (!file) {
-    $("file-status").textContent = "Panoda PDF dosyası bulunamadı. iPhone’da PDF’yi Dosyalar’a kaydedip buradan seçebilirsin.";
+    showMissingPdf();
     return;
   }
   if (inPasteField) pasteButton.focus({ preventScroll: true });
   pastePanel.hidden = true;
   pasteButton.setAttribute("aria-expanded", "false");
   await pickFile(file);
-});
+}
 
 function guessTitle(name) {
   return name.replace(/\.pdf$/i, "").replace(/[_]+/g, " ").replace(/\s+/g, " ").trim();
@@ -109,7 +147,7 @@ async function pickFile(file, scannedCovers = null) {
 $("go").addEventListener("click", async () => {
   if (converting || !state.pdf) return;
   pasteRequest++;
-  converting = $("file").disabled = $("go").disabled = pasteButton.disabled = pasteTarget.disabled = true;
+  setConverting(true);
   try {
     await convert();
   } catch (e) {
@@ -118,9 +156,16 @@ $("go").addEventListener("click", async () => {
   } finally {
     if (activePool) { await activePool.terminate().catch(() => {}); activePool = null; }
     await keepAwake(false);
-    converting = $("file").disabled = $("go").disabled = pasteButton.disabled = pasteTarget.disabled = false;
+    setConverting(false);
   }
 });
+
+function setConverting(value) {
+  converting = $("file").disabled = $("go").disabled = pasteButton.disabled = choosePdfButton.disabled = value;
+  pasteTarget.contentEditable = String(!value);
+  pasteTarget.setAttribute("aria-disabled", String(value));
+  pasteTarget.tabIndex = value ? -1 : 0;
+}
 let activePool = null;
 
 function setStatus(t, frac) {

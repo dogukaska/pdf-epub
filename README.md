@@ -6,6 +6,8 @@ Taranmış ya da dijital PDF kitapları, Türkçe karakterleri (ı, İ, ş, ğ, 
 
 [PDF → EPUB aracını aç](https://dogukaska.github.io/pdf-epub/)
 
+Kopyalanmış bir dosyayı **Panodan PDF ekle** ile açabilirsin. iPhone’da tarayıcı kopyayı PDF dosyası olarak aktaramazsa, paylaş menüsünden **Dosyalar’a Kaydet**’i kullanıp uygulamadaki **Dosyalardan PDF seç** düğmesine dokun.
+
 ## Nasıl çalışır?
 
 1. **Sayfa başına metin seçimi.** Okunabilir PDF metni korunur. Taranmış veya bozuk metin katmanlı sayfalar Türkçe OCR ile okunur. Doğrudan açılan çok sayfalı PDF’lerin ilk sayfası otomatik kapak görseli olarak eklenir ve metni de işlenir. Belge Tarayıcı’nın Kitap sekmesinde seçilen ön ve arka kapaklar EPUB’a renkli görsel olarak aktarılır.

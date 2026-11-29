@@ -24,7 +24,7 @@ test("görsellerin arasındaki PDF seçilir ve özgün adı korunur", async () =
 });
 
 test("adsız veya türü belirtilmemiş PDF pano dosyası tanınır", async () => {
-  for (const type of ["application/pdf", "application/octet-stream", ""]) {
+  for (const type of ["application/pdf", "application/x-pdf", "com.adobe.pdf", "web application/pdf", "application/octet-stream", "public.data", ""]) {
     const source = new File(["%PDF-1.7\n"], "", { type, lastModified: 7 });
     const dest = await pickClipboardPdf([source]);
     assert.equal(dest.name, "Panodan PDF.pdf");
@@ -32,6 +32,11 @@ test("adsız veya türü belirtilmemiş PDF pano dosyası tanınır", async () =
     assert.equal(dest.lastModified, 7);
     assert.equal(await dest.text(), await source.text());
   }
+});
+
+test("boş pano temsili okunabilir dosyanın önüne geçmez", async () => {
+  const empty = new File([], "Önizleme.pdf", { type: "application/pdf" });
+  assert.strictEqual(await pickClipboardPdf([empty, pdf]), pdf);
 });
 
 test("metin ve PDF olmayan dosyalar kabul edilmez", async () => {
