@@ -75,7 +75,7 @@ button:disabled { opacity: .5; cursor: default; }
 #preview { margin-top: 16px; font-family: Georgia, "Times New Roman", serif; font-size: 17px; line-height: 1.55; }
 .sec { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 18px; }
 .sec-head { display: flex; gap: 8px; align-items: center; }
-.sec-head input { flex: 1; font-weight: 600; font-family: inherit; font-size: 18px; }
+.sec-head input { flex: 1; min-width: 0; font-weight: 600; font-family: inherit; font-size: 18px; }
 .sec-head button { padding: 6px 12px; font-size: 13px; font-family: system-ui, sans-serif; }
 .sec.removed { opacity: .35; }
 .sec.removed .sec-body { display: none; }
