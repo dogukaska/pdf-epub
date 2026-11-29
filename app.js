@@ -5,10 +5,12 @@ import { reconcilePage, buildBookVocab, makeScorer, correctWord, needsRescan, ap
 import { analyze } from "./lib/layout.js?v=20261126e";
 import { buildEpub } from "./lib/epub.js?v=20261126f";
 import { normalizeText, hasMojibake, fixMojibake, textQuality, typography, escapeXml } from "./lib/turkish.js?v=20261126e";
+import { clipboardFiles, pickClipboardPdf } from "./lib/clipboard.js?v=1";
 
 const $ = (id) => document.getElementById(id);
 const state = { file: null, pdf: null, pages: null, scannedCovers: null, covers: null, sections: null };
 let fileRequest = 0;
+let pasteRequest = 0;
 let converting = false;
 
 // ---------- Dosya seçimi
@@ -21,6 +23,40 @@ $("file").addEventListener("change", (e) => {
 ["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
 ["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
 drop.addEventListener("drop", (e) => { const f = e.dataTransfer.files[0]; if (f) pickFile(f); });
+
+const pasteButton = $("paste-pdf");
+const pastePanel = $("paste-panel");
+const pasteTarget = $("paste-target");
+pasteButton.addEventListener("click", () => {
+  pastePanel.hidden = false;
+  pasteButton.setAttribute("aria-expanded", "true");
+  pasteTarget.focus();
+});
+pasteTarget.addEventListener("input", () => { pasteTarget.value = ""; });
+
+document.addEventListener("paste", async (event) => {
+  const inPasteField = event.target === pasteTarget;
+  if (inPasteField) event.preventDefault();
+  else if (event.target.closest?.("input, textarea, select, [contenteditable]")) return;
+  if (converting) return;
+
+  const files = clipboardFiles(event.clipboardData);
+  if (!inPasteField && !files.length) return;
+  event.preventDefault();
+  const request = ++pasteRequest;
+  const currentFile = fileRequest;
+  const file = await pickClipboardPdf(files);
+  if (request !== pasteRequest || currentFile !== fileRequest || converting) return;
+
+  if (!file) {
+    $("file-status").textContent = "Panoda PDF dosyası bulunamadı. iPhone’da PDF’yi Dosyalar’a kaydedip buradan seçebilirsin.";
+    return;
+  }
+  if (inPasteField) pasteButton.focus({ preventScroll: true });
+  pastePanel.hidden = true;
+  pasteButton.setAttribute("aria-expanded", "false");
+  await pickFile(file);
+});
 
 function guessTitle(name) {
   return name.replace(/\.pdf$/i, "").replace(/[_]+/g, " ").replace(/\s+/g, " ").trim();
@@ -72,7 +108,8 @@ async function pickFile(file, scannedCovers = null) {
 // ---------- Dönüştürme
 $("go").addEventListener("click", async () => {
   if (converting || !state.pdf) return;
-  converting = $("file").disabled = $("go").disabled = true;
+  pasteRequest++;
+  converting = $("file").disabled = $("go").disabled = pasteButton.disabled = pasteTarget.disabled = true;
   try {
     await convert();
   } catch (e) {
@@ -81,7 +118,7 @@ $("go").addEventListener("click", async () => {
   } finally {
     if (activePool) { await activePool.terminate().catch(() => {}); activePool = null; }
     await keepAwake(false);
-    converting = $("file").disabled = $("go").disabled = false;
+    converting = $("file").disabled = $("go").disabled = pasteButton.disabled = pasteTarget.disabled = false;
   }
 });
 let activePool = null;
