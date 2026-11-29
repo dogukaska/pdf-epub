@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#efede8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1f2022" media="(prefers-color-scheme: dark)">
 <script src="/theme.js?v=20261126c"></script>
-<link rel="stylesheet" href="style.css?v=20261129a">
+<link rel="stylesheet" href="style.css?v=20261129b">
 <script src="vendor/jszip.min.js"></script>
 <script src="vendor/tesseract/tesseract.min.js"></script>
 <link rel="stylesheet" href="/ui-compact.css?v=20261126d">
@@ -33,9 +33,10 @@
     <div class="paste-area">
       <button id="paste-pdf" type="button" aria-expanded="false" aria-controls="paste-panel">Panodan PDF ekle</button>
       <div id="paste-panel" hidden>
-        <label for="paste-target">PDF’yi buraya yapıştır</label>
-        <input id="paste-target" type="text" autocomplete="off" spellcheck="false" aria-describedby="paste-help">
+        <span id="paste-label">PDF’yi buraya yapıştır</span>
+        <div id="paste-target" contenteditable="true" role="textbox" aria-labelledby="paste-label" aria-describedby="paste-help" spellcheck="false" tabindex="0" inputmode="none"></div>
         <p class="hint" id="paste-help">Alana basılı tutup Yapıştır’ı seç. Bilgisayarda Ctrl+V veya ⌘V de çalışır.</p>
+        <button id="choose-pdf" type="button">Dosyalardan PDF seç</button>
       </div>
     </div>
     <p class="hint">Dosyan hiçbir yere yüklenmez; tüm işlem bu cihazın tarayıcısında yapılır.</p>
@@ -103,6 +104,6 @@
   <p>Açık kaynak · Tesseract OCR (Türkçe), PDF.js ve JSZip kullanır · <a href="https://github.com/dogukaska/pdf-epub">GitHub</a></p>
 </footer>
 
-<script type="module" src="app.js?v=20261129a"></script>
+<script type="module" src="app.js?v=20261129b"></script>
 </body>
 </html>
