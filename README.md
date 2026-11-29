@@ -6,8 +6,6 @@ Taranmış ya da dijital PDF kitapları, Türkçe karakterleri (ı, İ, ş, ğ, 
 
 [PDF → EPUB aracını aç](https://dogukaska.github.io/pdf-epub/)
 
-Kopyalanmış bir dosyayı **Panodan PDF ekle** ile açabilirsin. iPhone’da tarayıcı kopyayı PDF dosyası olarak aktaramazsa, paylaş menüsünden **Dosyalar’a Kaydet**’i kullanıp uygulamadaki **Dosyalardan PDF seç** düğmesine dokun.
-
 ## Nasıl çalışır?
 
 1. **Sayfa başına metin seçimi.** Okunabilir PDF metni korunur. Taranmış veya bozuk metin katmanlı sayfalar Türkçe OCR ile okunur. Doğrudan açılan çok sayfalı PDF’lerin ilk sayfası otomatik kapak görseli olarak eklenir ve metni de işlenir. Belge Tarayıcı’nın Kitap sekmesinde seçilen ön ve arka kapaklar EPUB’a renkli görsel olarak aktarılır.
@@ -21,5 +19,3 @@ Kopyalanmış bir dosyayı **Panodan PDF ekle** ile açabilirsin. iPhone’da ta
 Uygulama kodu MIT lisanslıdır. Kullanılan kütüphaneler: [PDF.js](https://github.com/mozilla/pdf.js) (Apache 2.0), [tesseract.js](https://github.com/naptha/tesseract.js) (Apache 2.0), [Tesseract tessdata](https://github.com/tesseract-ocr/tessdata) (Apache 2.0), [JSZip](https://github.com/Stuk/jszip) (MIT). Türkçe sözlük, [FrequencyWords](https://github.com/hermitdave/FrequencyWords) (Hermit Dave, CC BY-SA 4.0, OpenSubtitles verisi) listesinden türetilmiştir. Lisans metinleri `vendor/` klasöründedir.
 
 Türkçe PDF’den EPUB’a dönüştürücünün geliştirilmesine Claude, dönüştürme ve renkli kapak aktarımının geliştirme ve test çalışmalarına OpenAI Codex katkıda bulundu.
-
-Panodan PDF ekleme ve ilgili doğrulamalar OpenAI Codex desteğiyle eklendi.
