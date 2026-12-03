@@ -74,8 +74,13 @@ button:disabled { opacity: .5; cursor: default; }
 #bar-fill { height: 100%; width: 0; background: var(--ink); transition: width .3s; }
 #status { font-variant-numeric: tabular-nums; }
 #preview { margin-top: 16px; font-family: Georgia, "Times New Roman", serif; font-size: 17px; line-height: 1.55; }
-#fixed-preview { margin: 14px 0 0; text-align: center; }
+#fixed-preview { margin: 14px 0 0; }
+.fixed-preview-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+.fixed-preview-controls button { min-width: 36px; min-height: 36px; border-radius: 8px; padding: 3px 8px; }
+#fixed-preview-page { width: 72px; min-height: 36px; padding: 4px 8px; font: inherit; color: var(--ink); background: var(--soft); border: 1px solid var(--line); border-radius: 8px; }
+#fixed-preview-status { color: var(--muted); font-size: 14px; }
 #fixed-image { display: block; max-width: 100%; max-height: 65vh; width: auto; height: auto; margin: auto; }
+.picco-preview #fixed-image { max-height: none; }
 .sec { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 18px; }
 .sec-head { display: flex; gap: 8px; align-items: center; }
 .sec-head input { flex: 1; min-width: 0; font-weight: 600; font-family: inherit; font-size: 18px; }

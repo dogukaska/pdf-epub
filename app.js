@@ -3,8 +3,8 @@ import { createOcrPool } from "./lib/ocr.js?v=20261203e";
 import { loadDict } from "./lib/dict.js?v=20261126e";
 import { reconcilePage, buildBookVocab, makeScorer, correctWord, needsRescan, applyRescan, finalConfidence, markFragments, shouldJoin, repairOcrSpacing } from "./lib/reconcile.js?v=20261203e";
 import { analyze } from "./lib/layout.js?v=20261203e";
-import { buildEpub, buildFixedEpub } from "./lib/epub.js?v=20261203e";
-import { renderPiccoPage } from "./lib/picco.js?v=20261203f";
+import { buildEpub, buildFixedEpub } from "./lib/epub.js?v=20261203g";
+import { renderPiccoPage } from "./lib/picco.js?v=20261203g";
 import { createJpegSource } from "./lib/original-jpeg.js?v=20261203c";
 import { normalizeText, hasMojibake, fixMojibake, typography, escapeXml } from "./lib/turkish.js?v=20261126e";
 import { assessReadingLayer, useRecognizedPage } from "./lib/reading-source.js?v=20261203e";
@@ -13,6 +13,8 @@ const $ = (id) => document.getElementById(id);
 const state = { file: null, pdf: null, pages: null, scannedCovers: null, covers: null, sections: null, fixedResult: null };
 const metadataFields = ["m-title", "m-author", "m-translator", "m-publisher"].map($);
 const pageLayout = $("page-layout");
+const previewPageInput = $("fixed-preview-page");
+const previewPageStatus = $("fixed-preview-status");
 let fileRequest = 0;
 let converting = false;
 
@@ -24,6 +26,55 @@ function clearFixedResult() {
   $("step-review").classList.add("hidden");
   state.fixedResult = null;
 }
+
+function updateFixedPreviewControls(fixed, page) {
+  previewPageInput.value = page;
+  previewPageInput.max = fixed.assets.length;
+  $("fixed-preview-prev").disabled = page <= 1;
+  $("fixed-preview-next").disabled = page >= fixed.assets.length;
+}
+
+async function setFixedPreviewPage(value) {
+  const fixed = state.fixedResult;
+  if (!fixed) return;
+  const page = Number.isInteger(value)
+    ? Math.max(1, Math.min(value, fixed.assets.length))
+    : fixed.previewPage;
+  const request = ++fixed.previewRequest;
+  updateFixedPreviewControls(fixed, page);
+  if (page === fixed.previewPage) {
+    previewPageStatus.textContent = `/ ${fixed.assets.length}`;
+    return;
+  }
+
+  previewPageStatus.textContent = "Açılıyor…";
+  const stillCurrent = () => state.fixedResult === fixed && request === fixed.previewRequest;
+  try {
+    fixed.previewZip ??= window.JSZip.loadAsync(fixed.blob);
+    const zip = await fixed.previewZip;
+    const { href, type } = fixed.assets[page - 1];
+    const bytes = await zip.file("OEBPS/" + href).async("uint8array");
+    if (!stillCurrent()) return;
+
+    const url = URL.createObjectURL(new Blob([bytes], { type }));
+    const image = $("fixed-image");
+    image.src = url;
+    image.alt = `EPUB sayfası ${page}`;
+    URL.revokeObjectURL(fixed.previewUrl);
+    fixed.previewUrl = url;
+    fixed.previewPage = page;
+    previewPageStatus.textContent = `/ ${fixed.assets.length}`;
+  } catch {
+    if (!stillCurrent()) return;
+    fixed.previewZip = null;
+    updateFixedPreviewControls(fixed, fixed.previewPage);
+    previewPageStatus.textContent = "Sayfa açılamadı.";
+  }
+}
+
+previewPageInput.addEventListener("change", () => setFixedPreviewPage(previewPageInput.valueAsNumber));
+$("fixed-preview-prev").addEventListener("click", () => setFixedPreviewPage(previewPageInput.valueAsNumber - 1));
+$("fixed-preview-next").addEventListener("click", () => setFixedPreviewPage(previewPageInput.valueAsNumber + 1));
 
 function syncLayout() {
   const fixed = pageLayout.value !== "reading";
@@ -184,6 +235,7 @@ async function convertFixed(picco) {
   const front = state.scannedCovers?.front === true;
   const back = state.scannedCovers?.back === true;
   let firstImage;
+  const assets = [];
   async function* pages() {
     for (let n = 1; n <= numPages; n++) {
       setStatus(`Sayfa ${n}/${numPages} hazırlanıyor…`, (n - 1) / numPages * 0.9);
@@ -210,13 +262,19 @@ async function convertFixed(picco) {
       front,
       back,
       autoCover: !state.scannedCovers && numPages > 1,
+      onPageAsset: asset => assets.push(asset),
     });
   } finally {
     await vectorSource?.close().catch(() => {});
   }
   const previewUrl = URL.createObjectURL(firstImage);
-  state.fixedResult = { blob, meta, previewUrl, picco };
+  const fixed = { blob, meta, previewUrl, picco, assets, previewPage: 1, previewRequest: 0, previewZip: null };
+  state.fixedResult = fixed;
   $("fixed-image").src = previewUrl;
+  $("fixed-image").alt = "EPUB sayfası 1";
+  updateFixedPreviewControls(fixed, 1);
+  previewPageStatus.textContent = `/ ${assets.length}`;
+  $("fixed-preview").classList.toggle("picco-preview", picco);
   $("fixed-preview").hidden = false;
   $("summary").textContent = `${numPages} sayfa ${fmtTime((performance.now() - start) / 1000)} içinde PDF düzeniyle hazırlandı.`;
   const format = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 2 });

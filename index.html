@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#efede8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1f2022" media="(prefers-color-scheme: dark)">
 <script src="/theme.js?v=20261126c"></script>
-<link rel="stylesheet" href="style.css?v=20261203e">
+<link rel="stylesheet" href="style.css?v=20261203g">
 <script src="vendor/jszip.min.js"></script>
 <script src="vendor/tesseract/tesseract.min.js"></script>
 <link rel="stylesheet" href="/ui-compact.css?v=20261126d">
@@ -92,8 +92,14 @@
     </div>
     <div id="preview"></div>
     <figure id="fixed-preview" hidden>
-      <img id="fixed-image" alt="PDF’nin ilk sayfası">
-      <figcaption class="hint">İlk sayfa önizlemesi</figcaption>
+      <figcaption class="fixed-preview-controls">
+        <label for="fixed-preview-page">Önizleme sayfası</label>
+        <button type="button" id="fixed-preview-prev" aria-label="Önceki sayfa">‹</button>
+        <input id="fixed-preview-page" type="number" inputmode="numeric" min="1" step="1" aria-describedby="fixed-preview-status">
+        <span id="fixed-preview-status" role="status"></span>
+        <button type="button" id="fixed-preview-next" aria-label="Sonraki sayfa">›</button>
+      </figcaption>
+      <img id="fixed-image" alt="">
     </figure>
   </section>
 </main>
@@ -107,6 +113,6 @@
   <p>Açık kaynak · Tesseract OCR (Türkçe), PDF.js ve JSZip kullanır · <a href="https://github.com/dogukaska/pdf-epub">GitHub</a></p>
 </footer>
 
-<script type="module" src="app.js?v=20261203f"></script>
+<script type="module" src="app.js?v=20261203g"></script>
 </body>
 </html>
