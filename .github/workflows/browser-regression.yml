@@ -11,5 +11,15 @@ permissions:
   contents: read
 
 jobs:
+  epub:
+    name: EPUB yapısı ve Türkçe metin
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/text-and-epub.test.mjs
+
   browser:
     uses: dogukaska/dogukaska.github.io/.github/workflows/browser-tests.yml@main

@@ -1,15 +1,42 @@
-import { openPdf, pageImageCoverage, textLayerLines, renderPage, renderCover } from "./lib/pdfsource.js?v=20261126f";
+import { openPdf, pageImageCoverage, textLayerLines, renderPage, renderCover, renderFixedPage } from "./lib/pdfsource.js?v=20261203b";
 import { createOcrPool } from "./lib/ocr.js?v=20261126e";
 import { loadDict } from "./lib/dict.js?v=20261126e";
 import { reconcilePage, buildBookVocab, makeScorer, correctWord, needsRescan, applyRescan, finalConfidence, markFragments, shouldJoin } from "./lib/reconcile.js?v=20261126e";
 import { analyze } from "./lib/layout.js?v=20261203a";
-import { buildEpub } from "./lib/epub.js?v=20261126f";
+import { buildEpub, buildFixedEpub } from "./lib/epub.js?v=20261203b";
 import { normalizeText, hasMojibake, fixMojibake, textQuality, typography, escapeXml } from "./lib/turkish.js?v=20261126e";
 
 const $ = (id) => document.getElementById(id);
-const state = { file: null, pdf: null, pages: null, scannedCovers: null, covers: null, sections: null };
+const state = { file: null, pdf: null, pages: null, scannedCovers: null, covers: null, sections: null, fixedResult: null };
+const metadataFields = ["m-title", "m-author", "m-translator", "m-publisher"].map($);
+const pageLayout = $("page-layout");
 let fileRequest = 0;
 let converting = false;
+
+function clearFixedResult() {
+  if (!state.fixedResult) return;
+  URL.revokeObjectURL(state.fixedResult.previewUrl);
+  $("fixed-image").removeAttribute("src");
+  $("fixed-preview").hidden = true;
+  $("step-review").classList.add("hidden");
+  state.fixedResult = null;
+}
+
+function syncLayout() {
+  const fixed = pageLayout.value === "fixed";
+  $("reading-options").hidden = fixed;
+  $("fixed-layout-hint").hidden = !fixed;
+  $("reading-progress-hint").hidden = fixed;
+}
+
+pageLayout.addEventListener("change", () => {
+  clearFixedResult();
+  $("step-review").classList.add("hidden");
+  $("step-run").classList.add("hidden");
+  syncLayout();
+});
+for (const field of metadataFields) field.addEventListener("input", clearFixedResult);
+syncLayout();
 
 // ---------- Dosya seçimi
 const drop = $("drop");
@@ -30,10 +57,11 @@ async function pickFile(file, scannedCovers = null) {
   if (converting) return;
   const request = ++fileRequest;
   const previous = state.pdf;
+  clearFixedResult();
   Object.assign(state, { file: null, pdf: null, pages: null, scannedCovers: null, covers: null, sections: null });
   for (const id of ["step-opts", "step-run", "step-review"]) $(id).classList.add("hidden");
   $("preview").replaceChildren();
-  for (const id of ["m-title", "m-author", "m-translator", "m-publisher"]) $(id).value = "";
+  for (const field of metadataFields) field.value = "";
   previous?.doc.destroy().catch(console.error);
   $("drop-text").textContent = `${file.name} açılıyor…`;
   $("file-status").textContent = "";
@@ -72,16 +100,27 @@ async function pickFile(file, scannedCovers = null) {
 // ---------- Dönüştürme
 $("go").addEventListener("click", async () => {
   if (converting || !state.pdf) return;
-  converting = $("file").disabled = $("go").disabled = true;
+  const fixed = pageLayout.value === "fixed";
+  const fieldsToLock = fixed ? metadataFields : [];
+  converting = $("file").disabled = $("go").disabled = pageLayout.disabled = true;
+  for (const field of fieldsToLock) field.disabled = true;
+  clearFixedResult();
+  $("step-run").classList.remove("hidden");
+  $("step-review").classList.add("hidden");
+  setStatus("Hazırlanıyor…", 0);
+  $("step-run").scrollIntoView({ behavior: "smooth", block: "start" });
   try {
-    await convert();
+    await keepAwake(true);
+    if (fixed) await convertFixed();
+    else await convert();
   } catch (e) {
     console.error(e);
     setStatus("Bir hata oluştu: " + (e.message || e));
   } finally {
     if (activePool) { await activePool.terminate().catch(() => {}); activePool = null; }
     await keepAwake(false);
-    converting = $("file").disabled = $("go").disabled = false;
+    converting = $("file").disabled = $("go").disabled = pageLayout.disabled = false;
+    for (const field of fieldsToLock) field.disabled = false;
   }
 });
 let activePool = null;
@@ -109,11 +148,63 @@ function poolSize() {
   return n;
 }
 
+function showReview(fixed) {
+  for (const id of ["next-low", "reading-review-hint", "source-actions", "preview"]) $(id).hidden = fixed;
+  setStatus("Bitti.", 1);
+  $("step-run").classList.add("hidden");
+  $("step-review").classList.remove("hidden");
+  $("step-review").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function bookMetadata() {
+  return {
+    title: $("m-title").value.trim(),
+    author: $("m-author").value.trim(),
+    translator: $("m-translator").value.trim(),
+    publisher: $("m-publisher").value.trim(),
+    lang: "tr",
+  };
+}
+
+async function convertFixed() {
+  const { doc, numPages } = state.pdf;
+  $("preview").replaceChildren();
+  state.pages = state.sections = state.covers = null;
+  const meta = bookMetadata();
+  const start = performance.now();
+  let firstImage;
+  async function* pages() {
+    for (let n = 1; n <= numPages; n++) {
+      setStatus(`Sayfa ${n}/${numPages} hazırlanıyor…`, (n - 1) / numPages * 0.9);
+      const page = await doc.getPage(n);
+      let rendered;
+      try {
+        rendered = await renderFixedPage(page);
+      } catch {
+        throw Error(`PDF’nin ${n}. sayfası görsele dönüştürülemedi.`);
+      } finally {
+        page.cleanup();
+      }
+      if (n === 1) firstImage = rendered.image;
+      yield rendered;
+    }
+    setStatus("EPUB hazırlanıyor…", 0.92);
+  }
+  const blob = await buildFixedEpub(meta, pages(), {
+    count: numPages,
+    front: state.scannedCovers?.front === true,
+    back: state.scannedCovers?.back === true,
+    autoCover: !state.scannedCovers && numPages > 1,
+  });
+  const previewUrl = URL.createObjectURL(firstImage);
+  state.fixedResult = { blob, meta, previewUrl };
+  $("fixed-image").src = previewUrl;
+  $("fixed-preview").hidden = false;
+  $("summary").textContent = `${numPages} sayfa ${fmtTime((performance.now() - start) / 1000)} içinde PDF düzeniyle hazırlandı.`;
+  showReview(true);
+}
+
 async function convert() {
-  $("step-run").classList.remove("hidden");
-  $("step-review").classList.add("hidden");
-  $("step-run").scrollIntoView({ behavior: "smooth", block: "start" });
-  await keepAwake(true);
   const t0 = performance.now();
   const { doc, numPages } = state.pdf;
   const mode = $("o-mode").value;            // "best" | "fast"
@@ -347,10 +438,7 @@ async function convert() {
   if (stats.rescannedLines) parts.push(`${stats.rescannedLines} satır yeniden tarandı`);
   parts.push(`${chapters} bölüm, ${paras} paragraf`);
   $("summary").textContent = parts.join(" · ") + ".";
-  setStatus("Bitti.", 1);
-  $("step-run").classList.add("hidden");
-  $("step-review").classList.remove("hidden");
-  $("step-review").scrollIntoView({ behavior: "smooth", block: "start" });
+  showReview(false);
 }
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -550,31 +638,29 @@ function readSegments(el) {
   return segs;
 }
 
+function reviewSections() {
+  const sections = [];
+  document.querySelectorAll("#preview .sec:not(.removed)").forEach((sec) => {
+    const title = sec.querySelector(".sec-title").value.trim() || "Bölüm";
+    const paras = [...sec.querySelectorAll(".sec-body > p")].map((p) => ({ cls: p.className || "", segs: readSegments(p) }));
+    const notes = [...sec.querySelectorAll(".notes p")].map((p) => {
+      const segs = readSegments(p).filter((g) => g.text != null);
+      return {id:parseInt(p.dataset.note,10), label:p.dataset.noteLabel, text:segs.map(g => g.text).join("").trim()};
+    });
+    sections.push({ title, kind: sec.dataset.kind, paras, notes });
+  });
+  return sections;
+}
+
 $("download").addEventListener("click", async () => {
   const btn = $("download");
   btn.disabled = true;
   btn.textContent = "Hazırlanıyor…";
   try {
-    const meta = {
-      title: $("m-title").value.trim(),
-      author: $("m-author").value.trim(),
-      translator: $("m-translator").value.trim(),
-      publisher: $("m-publisher").value.trim(),
-      lang: "tr",
-    };
-    const sections = [];
-    document.querySelectorAll("#preview .sec").forEach((sec) => {
-      if (sec.classList.contains("removed")) return;
-      const title = sec.querySelector(".sec-title").value.trim() || "Bölüm";
-      const paras = [...sec.querySelectorAll(".sec-body > p")].map((p) => ({ cls: p.className || "", segs: readSegments(p) }));
-      const notes = [...sec.querySelectorAll(".notes p")].map((p) => {
-        const segs = readSegments(p).filter((g) => g.text != null);
-        return {id:parseInt(p.dataset.note,10), label:p.dataset.noteLabel, text:segs.map(g => g.text).join("").trim()};
-      });
-      sections.push({ title, kind: sec.dataset.kind, paras, notes });
-    });
-    const blob = await buildEpub(meta, sections, state.covers);
-    const name = asciiName(meta.title || "kitap") + ".epub";
+    const fixed = state.fixedResult;
+    const meta = fixed?.meta ?? bookMetadata();
+    const blob = fixed?.blob ?? await buildEpub(meta, reviewSections(), state.covers);
+    const name = asciiName(meta.title || "kitap") + (fixed ? "-sabit-duzen.epub" : ".epub");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = name;

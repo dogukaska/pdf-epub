@@ -8,6 +8,10 @@ Taranmış ya da dijital PDF kitapları, Türkçe karakterleri (ı, İ, ş, ğ, 
 
 ## Nasıl çalışır?
 
+**Sayfa düzeni** menüsündeki **PDF görünümünü koru** seçeneği, PDF sayfalarını sıraları ve boyut oranlarıyla sabit düzenli EPUB 3’e aktarır. Sayfalar görsel olarak saklanır. Yazı boyutu ayarlama ve metin seçimi için **Okumaya uygun** seçeneğini kullanabilirsin.
+
+### Okumaya uygun
+
 1. **Sayfa başına metin seçimi.** Okunabilir PDF metni korunur. Taranmış veya bozuk metin katmanlı sayfalar Türkçe OCR ile okunur. Doğrudan açılan çok sayfalı PDF’lerin ilk sayfası otomatik kapak görseli olarak eklenir ve metni de işlenir. Belge Tarayıcı’nın Kitap sekmesinde seçilen ön ve arka kapaklar EPUB’a renkli görsel olarak aktarılır.
 2. **OCR denetimi.** Uygun olduğunda PDF metni ve Türkçe sözlük karşılaştırılır. Önerilen mod, şüpheli satırları daha yüksek çözünürlükte yeniden okur.
 3. **Sayfa düzeni.** Düzenli çift sütunlar okuma sırasına alınır. Paragraf, başlık ve dipnot ayrımı yapılır. Üst bilgi temizliği sayfanın kenarındaki belirgin tekrarlarla sınırlıdır.
