@@ -1,9 +1,10 @@
-import { openPdf, pageImageCoverage, textLayerLines, renderPage, renderCover, renderFixedPage, createVectorSource } from "./lib/pdfsource.js?v=20261203e";
+import { openPdf, pageImageCoverage, textLayerLines, renderPage, renderCover, renderFixedPage, createVectorSource } from "./lib/pdfsource.js?v=20261203f";
 import { createOcrPool } from "./lib/ocr.js?v=20261203e";
 import { loadDict } from "./lib/dict.js?v=20261126e";
 import { reconcilePage, buildBookVocab, makeScorer, correctWord, needsRescan, applyRescan, finalConfidence, markFragments, shouldJoin, repairOcrSpacing } from "./lib/reconcile.js?v=20261203e";
 import { analyze } from "./lib/layout.js?v=20261203e";
 import { buildEpub, buildFixedEpub } from "./lib/epub.js?v=20261203e";
+import { renderPiccoPage } from "./lib/picco.js?v=20261203f";
 import { createJpegSource } from "./lib/original-jpeg.js?v=20261203c";
 import { normalizeText, hasMojibake, fixMojibake, typography, escapeXml } from "./lib/turkish.js?v=20261126e";
 import { assessReadingLayer, useRecognizedPage } from "./lib/reading-source.js?v=20261203e";
@@ -25,9 +26,13 @@ function clearFixedResult() {
 }
 
 function syncLayout() {
-  const fixed = pageLayout.value === "fixed";
+  const fixed = pageLayout.value !== "reading";
   $("reading-options").hidden = fixed;
-  $("fixed-layout-hint").hidden = !fixed;
+  const hint = $("fixed-layout-hint");
+  hint.hidden = !fixed;
+  hint.textContent = pageLayout.value === "picco"
+    ? "Sayfalar 480 × 800 ekrana sığdırılır ve siyah-beyaz yazılar koyulaştırılır."
+    : "Sayfalar görsel olarak aktarılır. Metin seçimi için Okumaya uygun seçeneğini kullan.";
   $("reading-progress-hint").hidden = fixed;
 }
 
@@ -102,7 +107,7 @@ async function pickFile(file, scannedCovers = null) {
 // ---------- Dönüştürme
 $("go").addEventListener("click", async () => {
   if (converting || !state.pdf) return;
-  const fixed = pageLayout.value === "fixed";
+  const fixed = pageLayout.value !== "reading";
   const fieldsToLock = fixed ? metadataFields : [];
   converting = $("file").disabled = $("go").disabled = pageLayout.disabled = true;
   for (const field of fieldsToLock) field.disabled = true;
@@ -113,7 +118,7 @@ $("go").addEventListener("click", async () => {
   $("step-run").scrollIntoView({ behavior: "smooth", block: "start" });
   try {
     await keepAwake(true);
-    if (fixed) await convertFixed();
+    if (fixed) await convertFixed(pageLayout.value === "picco");
     else await convert();
   } catch (e) {
     console.error(e);
@@ -168,14 +173,16 @@ function bookMetadata() {
   };
 }
 
-async function convertFixed() {
+async function convertFixed(picco) {
   const { doc, numPages } = state.pdf;
   $("preview").replaceChildren();
   state.pages = state.sections = state.covers = null;
   const meta = bookMetadata();
   const start = performance.now();
-  const originalJpeg = createJpegSource(state.file);
-  const vectorSource = createVectorSource(state.file);
+  const originalJpeg = picco ? null : createJpegSource(state.file);
+  const vectorSource = picco ? null : createVectorSource(state.file);
+  const front = state.scannedCovers?.front === true;
+  const back = state.scannedCovers?.back === true;
   let firstImage;
   async function* pages() {
     for (let n = 1; n <= numPages; n++) {
@@ -183,7 +190,9 @@ async function convertFixed() {
       const page = await doc.getPage(n);
       let rendered;
       try {
-        rendered = await renderFixedPage(page, originalJpeg, vectorSource);
+        rendered = picco
+          ? await renderPiccoPage(page, { cover: (front && n === 1) || (back && n === numPages) })
+          : await renderFixedPage(page, originalJpeg, vectorSource);
       } catch {
         throw Error(`PDF’nin ${n}. sayfası görsele dönüştürülemedi.`);
       } finally {
@@ -198,21 +207,21 @@ async function convertFixed() {
   try {
     blob = await buildFixedEpub(meta, pages(), {
       count: numPages,
-      front: state.scannedCovers?.front === true,
-      back: state.scannedCovers?.back === true,
+      front,
+      back,
       autoCover: !state.scannedCovers && numPages > 1,
     });
   } finally {
-    await vectorSource.close().catch(() => {});
+    await vectorSource?.close().catch(() => {});
   }
   const previewUrl = URL.createObjectURL(firstImage);
-  state.fixedResult = { blob, meta, previewUrl };
+  state.fixedResult = { blob, meta, previewUrl, picco };
   $("fixed-image").src = previewUrl;
   $("fixed-preview").hidden = false;
   $("summary").textContent = `${numPages} sayfa ${fmtTime((performance.now() - start) / 1000)} içinde PDF düzeniyle hazırlandı.`;
   const format = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 2 });
   const size = bytes => bytes >= 1048576 ? `${format.format(bytes / 1048576)} MB` : `${format.format(bytes / 1024)} KB`;
-  $("summary").textContent += ` PDF ${size(state.file.size)} · EPUB ${size(blob.size)}`;
+  $("summary").textContent += ` ${picco ? "Picco 480 × 800 · " : ""}PDF ${size(state.file.size)} · EPUB ${size(blob.size)}`;
   showReview(true);
 }
 
@@ -706,7 +715,8 @@ $("download").addEventListener("click", async () => {
     const fixed = state.fixedResult;
     const meta = fixed?.meta ?? bookMetadata();
     const blob = fixed?.blob ?? await buildEpub(meta, reviewSections(), state.covers);
-    const name = asciiName(meta.title || "kitap") + (fixed ? "-sabit-duzen.epub" : ".epub");
+    const suffix = fixed?.picco ? "-picco.epub" : fixed ? "-sabit-duzen.epub" : ".epub";
+    const name = asciiName(meta.title || "kitap") + suffix;
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = name;

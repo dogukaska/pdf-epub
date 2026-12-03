@@ -171,6 +171,7 @@ test("sabit düzende özgün yazı şekilleri ve aralıkları SVG olarak paketle
   const image = buildVectorText({ commonObjs }, viewport, ops, { OPS, Util });
   const markup = await image.text();
   assert.match(markup, /viewBox="0 0 300 200"/);
+  assert.match(markup, /stroke="#000000" stroke-width="0.03"/);
   assert.match(markup, /transform="matrix\(12 0 0 12 20 180\)"/);
   assert.match(markup, /xlink:href="#g1" x="0.6"/);
   assert.equal(buildVectorText({ commonObjs }, viewport, {

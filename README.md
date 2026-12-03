@@ -10,6 +10,8 @@ Taranmış ya da dijital PDF kitapları, Türkçe karakterleri (ı, İ, ş, ğ, 
 
 **Sayfa düzeni** menüsündeki **PDF görünümünü koru** seçeneği, PDF sayfalarını sıraları ve boyut oranlarıyla sabit düzenli EPUB 3’e aktarır. Uygun metin sayfalarındaki yazı şekilleri çözünürlükten bağımsız SVG olarak aktarılır. Tam sayfayı kaplayan uygun JPEG taramaları özgün sıkıştırmalarıyla aktarılır. Saf siyah-beyaz taramalar özgün çözünürlükte 1 bit PNG olarak saklanır. Diğer sayfalarda kayıpsız PNG kullanılır ve özdeş görseller EPUB içinde paylaşılır. Çıktı boyutu PDF’nin içeriğine göre değişir. Yazı boyutu ayarlama ve metin seçimi için **Okumaya uygun** seçeneğini kullanabilirsin.
 
+**PDF görünümü · BOOX Picco** seçeneği, sayfaları 480 × 800 ekrana oranlarını koruyarak sığdırır. Siyah-beyaz metni daha koyu tonlarla PNG olarak paketler. Renkli sayfaların renkleri ve işaretli kapakların tonları korunur.
+
 ### Okumaya uygun
 
 1. **Sayfa başına metin seçimi.** Okunabilir PDF metni korunur. Taranmış veya bozuk metin katmanlı sayfalar Türkçe OCR ile okunur. Doğrudan açılan çok sayfalı PDF’lerin ilk sayfası otomatik kapak görseli olarak eklenir ve metni de işlenir. Belge Tarayıcı’nın Kitap sekmesinde seçilen ön ve arka kapaklar EPUB’a renkli görsel olarak aktarılır.
