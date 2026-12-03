@@ -1,9 +1,9 @@
-import { openPdf, pageImageCoverage, textLayerLines, renderPage, renderCover, renderFixedPage } from "./lib/pdfsource.js?v=20261203c";
+import { openPdf, pageImageCoverage, textLayerLines, renderPage, renderCover, renderFixedPage, createVectorSource } from "./lib/pdfsource.js?v=20261203d";
 import { createOcrPool } from "./lib/ocr.js?v=20261126e";
 import { loadDict } from "./lib/dict.js?v=20261126e";
 import { reconcilePage, buildBookVocab, makeScorer, correctWord, needsRescan, applyRescan, finalConfidence, markFragments, shouldJoin } from "./lib/reconcile.js?v=20261126e";
 import { analyze } from "./lib/layout.js?v=20261203a";
-import { buildEpub, buildFixedEpub } from "./lib/epub.js?v=20261203c";
+import { buildEpub, buildFixedEpub } from "./lib/epub.js?v=20261203d";
 import { createJpegSource } from "./lib/original-jpeg.js?v=20261203c";
 import { normalizeText, hasMojibake, fixMojibake, textQuality, typography, escapeXml } from "./lib/turkish.js?v=20261126e";
 
@@ -174,6 +174,7 @@ async function convertFixed() {
   const meta = bookMetadata();
   const start = performance.now();
   const originalJpeg = createJpegSource(state.file);
+  const vectorSource = createVectorSource(state.file);
   let firstImage;
   async function* pages() {
     for (let n = 1; n <= numPages; n++) {
@@ -181,7 +182,7 @@ async function convertFixed() {
       const page = await doc.getPage(n);
       let rendered;
       try {
-        rendered = await renderFixedPage(page, originalJpeg);
+        rendered = await renderFixedPage(page, originalJpeg, vectorSource);
       } catch {
         throw Error(`PDF’nin ${n}. sayfası görsele dönüştürülemedi.`);
       } finally {
@@ -192,12 +193,17 @@ async function convertFixed() {
     }
     setStatus("EPUB hazırlanıyor…", 0.92);
   }
-  const blob = await buildFixedEpub(meta, pages(), {
-    count: numPages,
-    front: state.scannedCovers?.front === true,
-    back: state.scannedCovers?.back === true,
-    autoCover: !state.scannedCovers && numPages > 1,
-  });
+  let blob;
+  try {
+    blob = await buildFixedEpub(meta, pages(), {
+      count: numPages,
+      front: state.scannedCovers?.front === true,
+      back: state.scannedCovers?.back === true,
+      autoCover: !state.scannedCovers && numPages > 1,
+    });
+  } finally {
+    await vectorSource.close().catch(() => {});
+  }
   const previewUrl = URL.createObjectURL(firstImage);
   state.fixedResult = { blob, meta, previewUrl };
   $("fixed-image").src = previewUrl;

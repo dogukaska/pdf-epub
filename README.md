@@ -8,7 +8,7 @@ Taranmış ya da dijital PDF kitapları, Türkçe karakterleri (ı, İ, ş, ğ, 
 
 ## Nasıl çalışır?
 
-**Sayfa düzeni** menüsündeki **PDF görünümünü koru** seçeneği, PDF sayfalarını sıraları ve boyut oranlarıyla sabit düzenli EPUB 3’e aktarır. Tam sayfayı kaplayan uygun JPEG taramaları özgün sıkıştırmalarıyla aktarılır. Diğer sayfalar kayıpsız PNG olarak saklanır ve özdeş görseller EPUB içinde paylaşılır. Çıktı boyutu PDF’nin içeriğine göre değişir. Yazı boyutu ayarlama ve metin seçimi için **Okumaya uygun** seçeneğini kullanabilirsin.
+**Sayfa düzeni** menüsündeki **PDF görünümünü koru** seçeneği, PDF sayfalarını sıraları ve boyut oranlarıyla sabit düzenli EPUB 3’e aktarır. Uygun metin sayfalarındaki yazı şekilleri çözünürlükten bağımsız SVG olarak aktarılır. Tam sayfayı kaplayan uygun JPEG taramaları özgün sıkıştırmalarıyla aktarılır. Saf siyah-beyaz taramalar özgün çözünürlükte 1 bit PNG olarak saklanır. Diğer sayfalarda kayıpsız PNG kullanılır ve özdeş görseller EPUB içinde paylaşılır. Çıktı boyutu PDF’nin içeriğine göre değişir. Yazı boyutu ayarlama ve metin seçimi için **Okumaya uygun** seçeneğini kullanabilirsin.
 
 ### Okumaya uygun
 
