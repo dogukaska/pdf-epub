@@ -5,7 +5,8 @@ import { inflateSync } from "node:zlib";
 import { analyze } from "../lib/layout.js";
 import { hasMojibake, fixMojibake, normalizeText } from "../lib/turkish.js";
 import { buildEpub, buildFixedEpub } from "../lib/epub.js";
-import { encodeIndexedPng } from "../lib/indexed-png.js";
+import { encodeBlackWhitePng, encodeIndexedPng } from "../lib/indexed-png.js";
+import { buildVectorText } from "../lib/vector-text.js";
 
 const require = createRequire(import.meta.url);
 globalThis.window = { JSZip: require("../vendor/jszip.min.js") };
@@ -147,4 +148,51 @@ test("kayıpsız PNG paleti tam renkleri ve tek sayılı satır genişliğini ko
   assert.deepEqual(inflateSync(chunks.get("IDAT")), Buffer.from([0, 0x10, 0, 0x84]));
   data[3] = 254;
   assert.equal(await encodeIndexedPng({ data, width: 3, height: 2 }), null);
+});
+
+test("sabit düzende özgün yazı şekilleri ve aralıkları SVG olarak paketlenir", async () => {
+  const OPS = new Proxy({}, { get: (_, operation) => operation });
+  const Util = { transform: ([a, b, c, d, x, y], [e, f, g, h, r, s]) => [
+    a * e + c * f, b * e + d * f, a * g + c * h, b * g + d * h,
+    a * r + c * s + x, b * r + d * s + y,
+  ] };
+  const font = { loadedName: "font", fontMatrix: [0.001] };
+  const shape = "M0 0L.5 1L1 0Z";
+  const commonObjs = new Map([["font", font], ["font_path_İ", shape], ["font_path_ş", shape]]);
+  const viewport = { width: 300, height: 200, transform: [1, 0, 0, -1, 0, 200] };
+  const ops = {
+    fnArray: [OPS.beginText, OPS.setFont, OPS.setTextMatrix, OPS.showText, OPS.endText],
+    argsArray: [null, ["font", 12], [1, 0, 0, 1, 20, 180], [[
+      { fontChar: "İ", width: 400, isInFont: true },
+      { unicode: " ", width: 200, isInFont: false, isSpace: true },
+      { fontChar: "ş", width: 500, isInFont: true },
+    ]], null],
+  };
+  const image = buildVectorText({ commonObjs }, viewport, ops, { OPS, Util });
+  const markup = await image.text();
+  assert.match(markup, /viewBox="0 0 300 200"/);
+  assert.match(markup, /transform="matrix\(12 0 0 12 20 180\)"/);
+  assert.match(markup, /xlink:href="#g1" x="0.6"/);
+  assert.equal(buildVectorText({ commonObjs }, viewport, {
+    fnArray: [...ops.fnArray, OPS.paintImageXObject], argsArray: [...ops.argsArray, []],
+  }, { OPS, Util }), null);
+
+  const book = await buildFixedEpub({ title: "İstanbul" }, [{ width: 300, height: 200, image }], { count: 1 });
+  const zip = await window.JSZip.loadAsync(new Uint8Array(await book.arrayBuffer()));
+  assert.match(await zip.file("OEBPS/content.opf").async("string"), /href="sayfa-001.svg" media-type="image\/svg\+xml"/);
+  assert.match(await zip.file("OEBPS/sayfa-001.xhtml").async("string"), /<img src="sayfa-001.svg" width="300" height="200"/);
+  assert.equal(await zip.file("OEBPS/sayfa-001.svg").async("string"), markup);
+});
+
+test("1 bit PNG taramanın özgün bitlerini ve satır sınırlarını korur", async () => {
+  const raw = Uint8Array.of(0b10100001, 0b10000000, 0b01101110, 0b00000000);
+  const blob = await encodeBlackWhitePng(raw, 9, 2);
+  const bytes = Buffer.from(await blob.arrayBuffer());
+  assert.equal(bytes.readUInt32BE(16), 9);
+  assert.equal(bytes.readUInt32BE(20), 2);
+  assert.equal(bytes[24], 1);
+  const type = bytes.indexOf("IDAT", 32);
+  const size = bytes.readUInt32BE(type - 4);
+  assert.deepEqual(inflateSync(bytes.subarray(type + 4, type + 4 + size)),
+    Buffer.of(0, raw[0], raw[1], 0, raw[2], raw[3]));
 });
