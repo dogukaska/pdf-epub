@@ -4,7 +4,7 @@ import { loadDict } from "./lib/dict.js?v=20261126e";
 import { reconcilePage, buildBookVocab, makeScorer, correctWord, needsRescan, applyRescan, finalConfidence, markFragments, shouldJoin, repairOcrSpacing } from "./lib/reconcile.js?v=20261203e";
 import { analyze } from "./lib/layout.js?v=20261203e";
 import { buildEpub, buildFixedEpub } from "./lib/epub.js?v=20261203g";
-import { renderPiccoPage } from "./lib/picco.js?v=20261203g";
+import { renderPiccoPage } from "./lib/picco.js?v=20261203i";
 import { createJpegSource } from "./lib/original-jpeg.js?v=20261203c";
 import { normalizeText, hasMojibake, fixMojibake, typography, escapeXml } from "./lib/turkish.js?v=20261126e";
 import { assessReadingLayer, useRecognizedPage } from "./lib/reading-source.js?v=20261203e";
@@ -91,7 +91,7 @@ function syncLayout() {
   const hint = $("fixed-layout-hint");
   hint.hidden = !fixed;
   hint.textContent = pageLayout.value === "picco"
-    ? "Picco’nun 480 × 800 ekranına sığdırır ve siyah-beyaz yazıları koyulaştırır."
+    ? "Picco’nun 480 × 800 ekranına sığdırır. Kapakları gri tonlara çevirip kontrastı artırır, siyah-beyaz yazıları koyulaştırır."
     : "Özgün sayfa oranlarını korur. Uygun metin sayfaları yakınlaştırınca da keskin kalır.";
   $("reading-progress-hint").hidden = fixed;
 }
@@ -236,15 +236,32 @@ function bookMetadata() {
   };
 }
 
+function fixedCoverOptions() {
+  const count = state.pdf.numPages;
+  return {
+    count,
+    front: state.scannedCovers?.front === true,
+    back: state.scannedCovers?.back === true,
+    autoCover: !state.scannedCovers && count > 1,
+  };
+}
+
+function isFixedCover(page, { front, back, autoCover, count }) {
+  return (page === 1 && (front || autoCover)) || (page === count && back);
+}
+
 $("preview-pdf-device").addEventListener("click", () => {
   if (converting || !state.pdf) return;
   const { doc, numPages } = state.pdf;
-  devicePreview.open("Kaynak PDF önizlemesi", () => ({
+  const picco = pageLayout.value === "picco";
+  const covers = fixedCoverOptions();
+  devicePreview.open(picco ? "Picco dönüşüm önizlemesi" : "Kaynak PDF önizlemesi", () => ({
     count: numPages,
     async read(index, device) {
       const page = await doc.getPage(index + 1);
       let canvas;
       try {
+        if (picco) return (await renderPiccoPage(page, { cover: isFixedCover(index + 1, covers) })).image;
         const { width, height } = page.getViewport({ scale: 1 });
         const dpi = Math.min(device.width / width, device.height / height) * 72;
         ({ canvas } = await renderPage(page, { dpi, maxSide: device.height, intent: "display" }));
@@ -277,8 +294,7 @@ async function convertFixed(picco) {
   const start = performance.now();
   const originalJpeg = picco ? null : createJpegSource(state.file);
   const vectorSource = picco ? null : createVectorSource(state.file);
-  const front = state.scannedCovers?.front === true;
-  const back = state.scannedCovers?.back === true;
+  const covers = fixedCoverOptions();
   let firstImage;
   const assets = [];
   async function* pages() {
@@ -288,7 +304,7 @@ async function convertFixed(picco) {
       let rendered;
       try {
         rendered = picco
-          ? await renderPiccoPage(page, { cover: (front && n === 1) || (back && n === numPages) })
+          ? await renderPiccoPage(page, { cover: isFixedCover(n, covers) })
           : await renderFixedPage(page, originalJpeg, vectorSource);
       } catch {
         throw Error(`PDF’nin ${n}. sayfası görsele dönüştürülemedi.`);
@@ -303,10 +319,7 @@ async function convertFixed(picco) {
   let blob;
   try {
     blob = await buildFixedEpub(meta, pages(), {
-      count: numPages,
-      front,
-      back,
-      autoCover: !state.scannedCovers && numPages > 1,
+      ...covers,
       onPageAsset: asset => assets.push(asset),
     });
   } finally {
