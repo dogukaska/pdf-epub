@@ -12,6 +12,8 @@ Taranmış ya da dijital PDF kitapları, Türkçe karakterleri (ı, İ, ş, ğ, 
 
 **PDF görünümü · BOOX Picco** seçeneği, sayfaları 480 × 800 ekrana oranlarını koruyarak sığdırır. Siyah-beyaz metni daha koyu tonlarla PNG olarak paketler. Renkli sayfaların renkleri ve işaretli kapakların tonları korunur. İndirmeden önce EPUB’un istediğin sayfasını önizleyebilirsin.
 
+**Cihazda önizle** ile dönüşüm öncesinde kaynak PDF’yi, dönüşüm sonrasında hazırlanan EPUB’u seçilen okuyucunun ekran ölçülerinde inceleyebilirsin. BOOX Picco, Kobo Clara BW, Kindle Paperwhite (2024), Kobo Libra Colour, PocketBook InkPad 4 ve BOOX Go 10.3 ekranları arasından seçim yapabilirsin. Okumaya uygun EPUB’da metin seçilen ölçülere göre akarken sabit düzende sayfanın oranları korunur. Yazı tipi, boşluklar ve görünüm cihazın okuma ayarlarına göre değişebilir.
+
 ### Okumaya uygun
 
 1. **Sayfa başına metin seçimi.** Okunabilir PDF metni korunur. Taranmış veya bozuk metin katmanlı sayfalar Türkçe OCR ile okunur. Doğrudan açılan çok sayfalı PDF’lerin ilk sayfası otomatik kapak görseli olarak eklenir ve metni de işlenir. Belge Tarayıcı’nın Kitap sekmesinde seçilen ön ve arka kapaklar EPUB’a renkli görsel olarak aktarılır.

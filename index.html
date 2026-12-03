@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#efede8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1f2022" media="(prefers-color-scheme: dark)">
 <script src="/theme.js?v=20261126c"></script>
-<link rel="stylesheet" href="style.css?v=20261203g">
+<link rel="stylesheet" href="style.css?v=20261203h">
 <script src="vendor/jszip.min.js"></script>
 <script src="vendor/tesseract/tesseract.min.js"></script>
 <link rel="stylesheet" href="/ui-compact.css?v=20261126d">
@@ -67,7 +67,10 @@
       </select>
     </label>
     <p class="hint" id="fixed-layout-hint" hidden>Sayfalar görsel olarak aktarılır. Metin seçimi için Okumaya uygun seçeneğini kullan.</p>
-    <button class="primary" id="go">Dönüştür</button>
+    <div class="actions conversion-actions">
+      <button class="primary" id="go">Dönüştür</button>
+      <button id="preview-pdf-device" type="button">Cihazda önizle</button>
+    </div>
   </section>
 
   <section class="card hidden" id="step-run">
@@ -82,6 +85,7 @@
     <p id="summary"></p>
     <div class="actions">
       <button class="primary" id="download">EPUB'ı indir</button>
+      <button id="preview-epub-device" type="button">Cihazda önizle</button>
       <button id="next-low" title="Okuma motorunun emin olmadığı bir sonraki kelimeye git">Şüpheli kelime: <span id="low-count">0</span> ›</button>
       <button id="restart">Yeni dosya</button>
     </div>
@@ -108,11 +112,28 @@
   <p id="source-status" role="status"></p>
   <div id="source-image"></div>
 </dialog>
+<dialog id="device-dialog" aria-labelledby="device-title">
+  <header><strong id="device-title">Cihazda önizleme</strong><button id="close-device" type="button">Kapat</button></header>
+  <label for="preview-device">Okuyucu
+    <select id="preview-device" aria-describedby="device-specs"></select>
+  </label>
+  <p class="hint" id="device-specs"></p>
+  <div class="device-pager">
+    <button id="device-prev" type="button" aria-label="Önceki sayfa">‹</button>
+    <label id="device-page-label"><span class="visually-hidden">Sayfa numarası</span>
+      <input id="device-page" type="number" inputmode="numeric" min="1" step="1">
+    </label>
+    <span id="device-status" role="status"></span>
+    <button id="device-next" type="button" aria-label="Sonraki sayfa">›</button>
+  </div>
+  <div id="device-screen"></div>
+  <p class="hint">Ekran ölçüsü benzetimidir. Yazı tipi ve görünüm cihaz ayarlarına göre değişebilir.</p>
+</dialog>
 
 <footer>
   <p>Açık kaynak · Tesseract OCR (Türkçe), PDF.js ve JSZip kullanır · <a href="https://github.com/dogukaska/pdf-epub">GitHub</a></p>
 </footer>
 
-<script type="module" src="app.js?v=20261203g"></script>
+<script type="module" src="app.js?v=20261203h"></script>
 </body>
 </html>
