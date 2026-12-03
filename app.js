@@ -1,9 +1,10 @@
-import { openPdf, pageImageCoverage, textLayerLines, renderPage, renderCover, renderFixedPage } from "./lib/pdfsource.js?v=20261203b";
+import { openPdf, pageImageCoverage, textLayerLines, renderPage, renderCover, renderFixedPage } from "./lib/pdfsource.js?v=20261203c";
 import { createOcrPool } from "./lib/ocr.js?v=20261126e";
 import { loadDict } from "./lib/dict.js?v=20261126e";
 import { reconcilePage, buildBookVocab, makeScorer, correctWord, needsRescan, applyRescan, finalConfidence, markFragments, shouldJoin } from "./lib/reconcile.js?v=20261126e";
 import { analyze } from "./lib/layout.js?v=20261203a";
-import { buildEpub, buildFixedEpub } from "./lib/epub.js?v=20261203b";
+import { buildEpub, buildFixedEpub } from "./lib/epub.js?v=20261203c";
+import { createJpegSource } from "./lib/original-jpeg.js?v=20261203c";
 import { normalizeText, hasMojibake, fixMojibake, textQuality, typography, escapeXml } from "./lib/turkish.js?v=20261126e";
 
 const $ = (id) => document.getElementById(id);
@@ -172,6 +173,7 @@ async function convertFixed() {
   state.pages = state.sections = state.covers = null;
   const meta = bookMetadata();
   const start = performance.now();
+  const originalJpeg = createJpegSource(state.file);
   let firstImage;
   async function* pages() {
     for (let n = 1; n <= numPages; n++) {
@@ -179,7 +181,7 @@ async function convertFixed() {
       const page = await doc.getPage(n);
       let rendered;
       try {
-        rendered = await renderFixedPage(page);
+        rendered = await renderFixedPage(page, originalJpeg);
       } catch {
         throw Error(`PDF’nin ${n}. sayfası görsele dönüştürülemedi.`);
       } finally {
@@ -201,6 +203,9 @@ async function convertFixed() {
   $("fixed-image").src = previewUrl;
   $("fixed-preview").hidden = false;
   $("summary").textContent = `${numPages} sayfa ${fmtTime((performance.now() - start) / 1000)} içinde PDF düzeniyle hazırlandı.`;
+  const format = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 2 });
+  const size = bytes => bytes >= 1048576 ? `${format.format(bytes / 1048576)} MB` : `${format.format(bytes / 1024)} KB`;
+  $("summary").textContent += ` PDF ${size(state.file.size)} · EPUB ${size(blob.size)}`;
   showReview(true);
 }
 

@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createRequire } from "node:module";
+import { inflateSync } from "node:zlib";
 import { analyze } from "../lib/layout.js";
 import { hasMojibake, fixMojibake, normalizeText } from "../lib/turkish.js";
 import { buildEpub, buildFixedEpub } from "../lib/epub.js";
+import { encodeIndexedPng } from "../lib/indexed-png.js";
 
 const require = createRequire(import.meta.url);
 globalThis.window = { JSZip: require("../vendor/jszip.min.js") };
@@ -121,7 +123,28 @@ test("sabit düzen her PDF sayfasını kendi ölçüsü ve sırasıyla paketler"
     const path = "OEBPS/sayfa-00" + (i + 1);
     const markup = await zip.file(path + ".xhtml").async("string");
     assert.ok(markup.includes(`content="width=${width}, height=${height}"`));
-    assert.deepEqual(await zip.file(path + ".png").async("nodebuffer"), png);
+    assert.match(markup, /<img src="sayfa-001\.png"/);
   }
+  assert.deepEqual(zip.file(/OEBPS\/sayfa-.*\.png/).map(file => file.name), ["OEBPS/sayfa-001.png"]);
+  assert.deepEqual(await zip.file("OEBPS/sayfa-001.png").async("nodebuffer"), png);
   await assert.rejects(buildFixedEpub(meta, pages(), { count: 4 }), /bütün PDF sayfaları/);
+});
+
+test("kayıpsız PNG paleti tam renkleri ve tek sayılı satır genişliğini korur", async () => {
+  const data = Uint8ClampedArray.of(
+    255, 255, 255, 255, 12, 48, 96, 255, 255, 255, 255, 255,
+    128, 72, 24, 255, 255, 255, 255, 255, 12, 48, 96, 255,
+  );
+  const blob = await encodeIndexedPng({ data, width: 3, height: 2 });
+  const bytes = Buffer.from(await blob.arrayBuffer());
+  const chunks = new Map();
+  for (let i = 8; i < bytes.length;) {
+    const length = bytes.readUInt32BE(i);
+    chunks.set(bytes.toString("ascii", i + 4, i + 8), bytes.subarray(i + 8, i + 8 + length));
+    i += length + 12;
+  }
+  assert.deepEqual(chunks.get("PLTE"), Buffer.from([255, 255, 255, 12, 48, 96, 128, 72, 24]));
+  assert.deepEqual(inflateSync(chunks.get("IDAT")), Buffer.from([0, 0x10, 0, 0x84]));
+  data[3] = 254;
+  assert.equal(await encodeIndexedPng({ data, width: 3, height: 2 }), null);
 });

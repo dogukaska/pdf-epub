@@ -8,7 +8,7 @@ Taranmış ya da dijital PDF kitapları, Türkçe karakterleri (ı, İ, ş, ğ, 
 
 ## Nasıl çalışır?
 
-**Sayfa düzeni** menüsündeki **PDF görünümünü koru** seçeneği, PDF sayfalarını sıraları ve boyut oranlarıyla sabit düzenli EPUB 3’e aktarır. Sayfalar görsel olarak saklanır. Yazı boyutu ayarlama ve metin seçimi için **Okumaya uygun** seçeneğini kullanabilirsin.
+**Sayfa düzeni** menüsündeki **PDF görünümünü koru** seçeneği, PDF sayfalarını sıraları ve boyut oranlarıyla sabit düzenli EPUB 3’e aktarır. Tam sayfayı kaplayan uygun JPEG taramaları özgün sıkıştırmalarıyla aktarılır. Diğer sayfalar kayıpsız PNG olarak saklanır ve özdeş görseller EPUB içinde paylaşılır. Çıktı boyutu PDF’nin içeriğine göre değişir. Yazı boyutu ayarlama ve metin seçimi için **Okumaya uygun** seçeneğini kullanabilirsin.
 
 ### Okumaya uygun
 
@@ -20,6 +20,6 @@ Taranmış ya da dijital PDF kitapları, Türkçe karakterleri (ı, İ, ş, ğ, 
 
 ## Lisanslar
 
-Uygulama kodu MIT lisanslıdır. Kullanılan kütüphaneler: [PDF.js](https://github.com/mozilla/pdf.js) (Apache 2.0), [tesseract.js](https://github.com/naptha/tesseract.js) (Apache 2.0), [Tesseract tessdata](https://github.com/tesseract-ocr/tessdata) (Apache 2.0), [JSZip](https://github.com/Stuk/jszip) (MIT). Türkçe sözlük, [FrequencyWords](https://github.com/hermitdave/FrequencyWords) (Hermit Dave, CC BY-SA 4.0, OpenSubtitles verisi) listesinden türetilmiştir. Lisans metinleri `vendor/` klasöründedir.
+Uygulama kodu MIT lisanslıdır. Kullanılan kütüphaneler: [PDF.js](https://github.com/mozilla/pdf.js) (Apache 2.0), [tesseract.js](https://github.com/naptha/tesseract.js) (Apache 2.0), [Tesseract tessdata](https://github.com/tesseract-ocr/tessdata) (Apache 2.0), [JSZip](https://github.com/Stuk/jszip) (MIT), [PDF-lib](https://github.com/Hopding/pdf-lib) (MIT). Türkçe sözlük, [FrequencyWords](https://github.com/hermitdave/FrequencyWords) (Hermit Dave, CC BY-SA 4.0, OpenSubtitles verisi) listesinden türetilmiştir. Lisans metinleri `vendor/` klasöründedir.
 
 Türkçe PDF’den EPUB’a dönüştürücünün geliştirilmesine Claude, dönüştürme ve renkli kapak aktarımının geliştirme ve test çalışmalarına OpenAI Codex katkıda bulundu.
