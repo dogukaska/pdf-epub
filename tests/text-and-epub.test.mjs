@@ -8,6 +8,11 @@ import { buildEpub } from "../lib/epub.js";
 const require = createRequire(import.meta.url);
 globalThis.window = { JSZip: require("../vendor/jszip.min.js") };
 
+function line(text, y, { x = 52, width = 300, height = 13, agree = true } = {}) {
+  const words = text.split(" ").map(t => ({ t, c: 100, agree }));
+  return { text, words, x0: x, x1: x + width, y0: y, y1: y + height, h: height };
+}
+
 test("Türkçe karakterler ve iki eski kodlama biçimi", () => {
   const source = "İstanbul’da ışık, İzmir’de üzüm; Çığ, öğüt, kâğıt, rüzgâr ve mûsiki.";
   const legacy = "Ýstanbul  ýsýk þiþe  dað";
@@ -21,11 +26,8 @@ test("Türkçe karakterler ve iki eski kodlama biçimi", () => {
 });
 
 test("kitap gövdesindeki tekrarlanan dizeler üst bilgi olarak atılmaz", () => {
-  const line = (text,y) => ({
-    text,words:text.split(" ").map(t=>({t,c:100,agree:true})),x0:52,x1:350,y0:y,y1:y+13,h:13,
-  });
   const pages = Array.from({length:3},()=>({height:800,width:500,lines:[
-    {...line("Kitap kenar bilgisi",17),h:8,y1:25},
+    line("Kitap kenar bilgisi", 17, { height: 8 }),
     line("Bu cümle şiirin nakaratıdır.",65),
     line("İstanbul geceleri ışıl ışıl.",84),
     line("Bu cümle şiirin nakaratıdır.",103),
@@ -34,6 +36,44 @@ test("kitap gövdesindeki tekrarlanan dizeler üst bilgi olarak atılmaz", () =>
   const text=sections.flatMap(s=>s.paras.flatMap(p=>p.words.map(w=>w.t))).join(" ");
   assert.equal(text.match(/Bu cümle şiirin nakaratıdır\./g)?.length,6);
   assert.doesNotMatch(text,/Kitap kenar bilgisi/);
+});
+
+test("bölüm numaraları korunur ve yalnızca doğrulanabilen Roma rakamı hatası düzeltilir", () => {
+  const headings = ["7. Bölüm", "9. Bölüm", "II. Bölüm", "HI. Bölüm", "IV. Bölüm", "VI. Bölüm"];
+  const pages = headings.map(title => ({ height: 800, width: 500, lines: [
+    line(title, 65, { height: 22, agree: title !== "HI. Bölüm" }),
+    line("Bu satır kısa bir paragrafı başlatır.", 105),
+    line("Paragraf ikinci satırda tamamlanır.", 124),
+  ] }));
+  const extractTitles = () => analyze(pages, { coverFirst: false }).sections.map(s => s.title);
+  assert.deepEqual(extractTitles(), ["7. Bölüm", "9. Bölüm", "II. Bölüm", "III. Bölüm", "IV. Bölüm", "VI. Bölüm"]);
+  pages[3].lines[0].words[0].agree = true;
+  assert.deepEqual(extractTitles(), headings);
+});
+
+test("seyrek dizilmiş metinde geniş boşluk yeni paragraf olarak kalır", () => {
+  const lines = [
+    line("İlk satır sayfanın başında durur.", 52),
+    line("Son satır sayfanın sonunda durur.", 715),
+  ];
+  const { sections } = analyze([{ height: 800, width: 500, lines }], { coverFirst: false });
+  assert.deepEqual(sections[0].paras.map(p => p.words.map(w => w.t).join(" ")), lines.map(l => l.text));
+});
+
+test("yıldızla ayrılan sahnenin metni gövdede, gerçek dipnot ise dipnotta kalır", () => {
+  const lines = [
+    line("Ayşe ve Şükrü gün batımını birlikte izledi.", 210),
+    line("***", 360, { x: 190, width: 20 }),
+    line("Ertesi gün Çağrı erken kalktı*.", 450),
+    line("Yürüyüşten sonra Gülşah çantasını açtı.", 469),
+    line("* Bu bir kaynak açıklamasıdır.", 720, { height: 9 }),
+  ];
+  const { sections } = analyze([{ height: 800, width: 500, lines }], { coverFirst: false });
+  const [section] = sections;
+  assert.match(section.paras.flatMap(p => p.words.map(w => w.t)).join(" "), /\*\*\* Ertesi gün Çağrı/);
+  assert.equal(section.notes.length, 1);
+  assert.equal(section.notes[0].lines.flat().map(w => w.t).join(" "), "Bu bir kaynak açıklamasıdır.");
+  assert.equal(section.paras.flatMap(p => p.words).find(w => w.t.startsWith("kalktı")).ref, 1);
 });
 
 test("EPUB Türkçe dilini, dipnotu ve yinelenen dipnot bağlarını korur", async () => {
