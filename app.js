@@ -4,10 +4,11 @@ import { loadDict } from "./lib/dict.js?v=20261126e";
 import { reconcilePage, buildBookVocab, makeScorer, correctWord, needsRescan, applyRescan, finalConfidence, markFragments, shouldJoin, repairOcrSpacing } from "./lib/reconcile.js?v=20261203e";
 import { analyze } from "./lib/layout.js?v=20261203e";
 import { buildEpub, buildFixedEpub } from "./lib/epub.js?v=20261203g";
-import { renderPiccoPage } from "./lib/picco.js?v=20261203g";
+import { renderPiccoPage } from "./lib/picco.js?v=20261203i";
 import { createJpegSource } from "./lib/original-jpeg.js?v=20261203c";
 import { normalizeText, hasMojibake, fixMojibake, typography, escapeXml } from "./lib/turkish.js?v=20261126e";
 import { assessReadingLayer, useRecognizedPage } from "./lib/reading-source.js?v=20261203e";
+import { createDevicePreview, openReadingPreview } from "./lib/device-preview.js?v=20261203h";
 
 const $ = (id) => document.getElementById(id);
 const state = { file: null, pdf: null, pages: null, scannedCovers: null, covers: null, sections: null, fixedResult: null };
@@ -15,6 +16,7 @@ const metadataFields = ["m-title", "m-author", "m-translator", "m-publisher"].ma
 const pageLayout = $("page-layout");
 const previewPageInput = $("fixed-preview-page");
 const previewPageStatus = $("fixed-preview-status");
+const devicePreview = createDevicePreview($("device-dialog"));
 let fileRequest = 0;
 let converting = false;
 
@@ -34,6 +36,17 @@ function updateFixedPreviewControls(fixed, page) {
   $("fixed-preview-next").disabled = page >= fixed.assets.length;
 }
 
+async function fixedPageBlob(fixed, page) {
+  fixed.previewZip ??= window.JSZip.loadAsync(fixed.blob).catch(error => {
+    fixed.previewZip = null;
+    throw error;
+  });
+  const zip = await fixed.previewZip;
+  const { href, type } = fixed.assets[page - 1];
+  const bytes = await zip.file("OEBPS/" + href).async("uint8array");
+  return new Blob([bytes], { type });
+}
+
 async function setFixedPreviewPage(value) {
   const fixed = state.fixedResult;
   if (!fixed) return;
@@ -50,13 +63,10 @@ async function setFixedPreviewPage(value) {
   previewPageStatus.textContent = "Açılıyor…";
   const stillCurrent = () => state.fixedResult === fixed && request === fixed.previewRequest;
   try {
-    fixed.previewZip ??= window.JSZip.loadAsync(fixed.blob);
-    const zip = await fixed.previewZip;
-    const { href, type } = fixed.assets[page - 1];
-    const bytes = await zip.file("OEBPS/" + href).async("uint8array");
+    const blob = await fixedPageBlob(fixed, page);
     if (!stillCurrent()) return;
 
-    const url = URL.createObjectURL(new Blob([bytes], { type }));
+    const url = URL.createObjectURL(blob);
     const image = $("fixed-image");
     image.src = url;
     image.alt = `EPUB sayfası ${page}`;
@@ -66,7 +76,6 @@ async function setFixedPreviewPage(value) {
     previewPageStatus.textContent = `/ ${fixed.assets.length}`;
   } catch {
     if (!stillCurrent()) return;
-    fixed.previewZip = null;
     updateFixedPreviewControls(fixed, fixed.previewPage);
     previewPageStatus.textContent = "Sayfa açılamadı.";
   }
@@ -82,8 +91,8 @@ function syncLayout() {
   const hint = $("fixed-layout-hint");
   hint.hidden = !fixed;
   hint.textContent = pageLayout.value === "picco"
-    ? "Sayfalar 480 × 800 ekrana sığdırılır ve siyah-beyaz yazılar koyulaştırılır."
-    : "Sayfalar görsel olarak aktarılır. Metin seçimi için Okumaya uygun seçeneğini kullan.";
+    ? "Picco’nun 480 × 800 ekranına sığdırır. Kapakları gri tonlara çevirip kontrastı artırır, siyah-beyaz yazıları koyulaştırır."
+    : "Özgün sayfa oranlarını korur. Uygun metin sayfaları yakınlaştırınca da keskin kalır.";
   $("reading-progress-hint").hidden = fixed;
 }
 
@@ -115,6 +124,7 @@ async function pickFile(file, scannedCovers = null) {
   if (converting) return;
   const request = ++fileRequest;
   const previous = state.pdf;
+  devicePreview.close();
   clearFixedResult();
   Object.assign(state, { file: null, pdf: null, pages: null, scannedCovers: null, covers: null, sections: null });
   for (const id of ["step-opts", "step-run", "step-review"]) $(id).classList.add("hidden");
@@ -161,6 +171,7 @@ $("go").addEventListener("click", async () => {
   const fixed = pageLayout.value !== "reading";
   const fieldsToLock = fixed ? metadataFields : [];
   converting = $("file").disabled = $("go").disabled = pageLayout.disabled = true;
+  $("preview-pdf-device").disabled = true;
   for (const field of fieldsToLock) field.disabled = true;
   clearFixedResult();
   $("step-run").classList.remove("hidden");
@@ -178,6 +189,7 @@ $("go").addEventListener("click", async () => {
     if (activePool) { await activePool.terminate().catch(() => {}); activePool = null; }
     await keepAwake(false);
     converting = $("file").disabled = $("go").disabled = pageLayout.disabled = false;
+    $("preview-pdf-device").disabled = false;
     for (const field of fieldsToLock) field.disabled = false;
   }
 });
@@ -224,6 +236,56 @@ function bookMetadata() {
   };
 }
 
+function fixedCoverOptions() {
+  const count = state.pdf.numPages;
+  return {
+    count,
+    front: state.scannedCovers?.front === true,
+    back: state.scannedCovers?.back === true,
+    autoCover: !state.scannedCovers && count > 1,
+  };
+}
+
+function isFixedCover(page, { front, back, autoCover, count }) {
+  return (page === 1 && (front || autoCover)) || (page === count && back);
+}
+
+$("preview-pdf-device").addEventListener("click", () => {
+  if (converting || !state.pdf) return;
+  const { doc, numPages } = state.pdf;
+  const picco = pageLayout.value === "picco";
+  const covers = fixedCoverOptions();
+  devicePreview.open(picco ? "Picco dönüşüm önizlemesi" : "Kaynak PDF önizlemesi", () => ({
+    count: numPages,
+    async read(index, device) {
+      const page = await doc.getPage(index + 1);
+      let canvas;
+      try {
+        if (picco) return (await renderPiccoPage(page, { cover: isFixedCover(index + 1, covers) })).image;
+        const { width, height } = page.getViewport({ scale: 1 });
+        const dpi = Math.min(device.width / width, device.height / height) * 72;
+        ({ canvas } = await renderPage(page, { dpi, maxSide: device.height, intent: "display" }));
+        return await new Promise((resolve, reject) => canvas.toBlob(blob => {
+          if (blob) resolve(blob);
+          else reject(Error("PDF sayfası açılamadı."));
+        }));
+      } finally {
+        if (canvas) canvas.width = canvas.height = 0;
+        page.cleanup();
+      }
+    },
+  }));
+});
+
+$("preview-epub-device").addEventListener("click", () => {
+  const fixed = state.fixedResult;
+  devicePreview.open("EPUB önizlemesi", async () => fixed ? {
+    count: fixed.assets.length,
+    first: fixed.previewPage - 1,
+    read: index => fixedPageBlob(fixed, index + 1),
+  } : openReadingPreview(await buildEpub(bookMetadata(), reviewSections(), state.covers)));
+});
+
 async function convertFixed(picco) {
   const { doc, numPages } = state.pdf;
   $("preview").replaceChildren();
@@ -232,8 +294,7 @@ async function convertFixed(picco) {
   const start = performance.now();
   const originalJpeg = picco ? null : createJpegSource(state.file);
   const vectorSource = picco ? null : createVectorSource(state.file);
-  const front = state.scannedCovers?.front === true;
-  const back = state.scannedCovers?.back === true;
+  const covers = fixedCoverOptions();
   let firstImage;
   const assets = [];
   async function* pages() {
@@ -243,7 +304,7 @@ async function convertFixed(picco) {
       let rendered;
       try {
         rendered = picco
-          ? await renderPiccoPage(page, { cover: (front && n === 1) || (back && n === numPages) })
+          ? await renderPiccoPage(page, { cover: isFixedCover(n, covers) })
           : await renderFixedPage(page, originalJpeg, vectorSource);
       } catch {
         throw Error(`PDF’nin ${n}. sayfası görsele dönüştürülemedi.`);
@@ -258,10 +319,7 @@ async function convertFixed(picco) {
   let blob;
   try {
     blob = await buildFixedEpub(meta, pages(), {
-      count: numPages,
-      front,
-      back,
-      autoCover: !state.scannedCovers && numPages > 1,
+      ...covers,
       onPageAsset: asset => assets.push(asset),
     });
   } finally {
