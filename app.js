@@ -1,11 +1,12 @@
-import { openPdf, pageImageCoverage, textLayerLines, renderPage, renderCover, renderFixedPage, createVectorSource } from "./lib/pdfsource.js?v=20261203d";
-import { createOcrPool } from "./lib/ocr.js?v=20261126e";
+import { openPdf, pageImageCoverage, textLayerLines, renderPage, renderCover, renderFixedPage, createVectorSource } from "./lib/pdfsource.js?v=20261203e";
+import { createOcrPool } from "./lib/ocr.js?v=20261203e";
 import { loadDict } from "./lib/dict.js?v=20261126e";
-import { reconcilePage, buildBookVocab, makeScorer, correctWord, needsRescan, applyRescan, finalConfidence, markFragments, shouldJoin } from "./lib/reconcile.js?v=20261126e";
-import { analyze } from "./lib/layout.js?v=20261203a";
-import { buildEpub, buildFixedEpub } from "./lib/epub.js?v=20261203d";
+import { reconcilePage, buildBookVocab, makeScorer, correctWord, needsRescan, applyRescan, finalConfidence, markFragments, shouldJoin, repairOcrSpacing } from "./lib/reconcile.js?v=20261203e";
+import { analyze } from "./lib/layout.js?v=20261203e";
+import { buildEpub, buildFixedEpub } from "./lib/epub.js?v=20261203e";
 import { createJpegSource } from "./lib/original-jpeg.js?v=20261203c";
-import { normalizeText, hasMojibake, fixMojibake, textQuality, typography, escapeXml } from "./lib/turkish.js?v=20261126e";
+import { normalizeText, hasMojibake, fixMojibake, typography, escapeXml } from "./lib/turkish.js?v=20261126e";
+import { assessReadingLayer, useRecognizedPage } from "./lib/reading-source.js?v=20261203e";
 
 const $ = (id) => document.getElementById(id);
 const state = { file: null, pdf: null, pages: null, scannedCovers: null, covers: null, sections: null, fixedResult: null };
@@ -225,8 +226,9 @@ async function convert() {
   const firstPage = coverFirst ? 2 : 1;
   const lastPage = backCoverLast ? numPages - 1 : numPages;
   if (firstPage > lastPage) throw Error("EPUB için Belge Tarayıcı’da en az bir iç sayfa ekle.");
-  const dictPromise = loadDict(new URL("lang/tr-words.txt.gz", location.href).href);
-  dictPromise.catch(() => {});
+  const dictPromise = loadDict(new URL("lang/tr-words.txt.gz", location.href).href)
+    .catch(error => console.warn("Türkçe sözlük yüklenemedi", error));
+  const dictionaryScore = makeScorer(new Map());
 
   // 1) PDF'in kendi metnini incele
   const pages = [];
@@ -244,28 +246,33 @@ async function convert() {
         const {width,height} = page.getViewport({scale:1});
         return {lines:[],width,height};
       });
+      await dictPromise;
       const raw = layer.lines.map(l => l.text).join("\n");
-      if (hasMojibake(raw) >= 2) {
-        repairedPages++;
-        for (const line of layer.lines) {
-          for (const word of line.words) word.t = fixMojibake(word.t);
-          line.text = line.words.map(w => w.t).join(" ");
+      const errors = hasMojibake(raw);
+      let repaired = false;
+      if (errors) {
+        for (const { words } of layer.lines) for (const word of words) {
+          const corrected = fixMojibake(word.t);
+          if (corrected !== word.t && (errors >= 2 || dictionaryScore(corrected) >= 16)) {
+            word.t = corrected;
+            repaired = true;
+          }
         }
       }
-      const layerText = layer.lines.map(l => l.text).join("\n");
-      const words = layer.lines.flatMap(line => line.words);
-      const quality = textQuality(words.map(w => w.t));
-      const trusted = cov < .55 && (words.length >= 12 || cov < .15) && words.length > 0 && quality >= .84
-        && !/[\uE000-\uF8FF\uFFFD]/u.test(layerText)
-        && hasMojibake(layerText) === 0;
-      if (trusted) words.forEach(word => { word.agree = true; });
-      pages.push({ n:i, layer, layerText, trusted, usefulLayer:words.length >= 5 && quality > .45 });
+      if (repaired) repairedPages++;
+      for (const line of layer.lines) {
+        line.text = line.words.map(w => w.t).join(" ");
+        repairOcrSpacing(line, dictionaryScore, { textLayer: true });
+      }
+      const layerInfo = assessReadingLayer(layer.lines, cov);
+      if (layerInfo.trusted) for (const line of layer.lines) for (const word of line.words) word.agree = true;
+      pages.push({ n:i, layer, layerInfo });
     } finally {
       page.cleanup();
     }
   }
   const work = pages.slice(firstPage - 1,lastPage);
-  const scanPages = work.filter(p => !p.trusted);
+  const scanPages = work.filter(p => !p.layerInfo.trusted);
   const useOcr = scanPages.length > 0;
 
   // 2) Kapak
@@ -289,16 +296,13 @@ async function convert() {
   if (backCoverLast) covers.back = await loadCover(numPages,"Arka kapak");
   state.covers = covers;
 
-  setStatus("Türkçe sözlük yükleniyor…", 0.05);
-  await dictPromise.catch((e) => console.warn("sözlük yok", e));
-
   const stats = { fromLayer: 0, corrected: 0, rescannedLines: 0, rescanFixes: 0 };
   let pool = null;
 
   // 3) OCR
   if (useOcr) {
     const size = Math.min(poolSize(), scanPages.length);
-    pool = activePool = await createOcrPool(size, (t) => setStatus(t, 0.06));
+    pool = activePool = await createOcrPool(size, (t) => setStatus(t, 0.06), { quality: mode });
     let done = 0;
     const tStart = performance.now();
     const queue = [...scanPages];
@@ -312,7 +316,14 @@ async function convert() {
           const raster = await renderPage(page, { dpi, maxSide: dpi >= 400 ? 3400 : 2700 });
           canvas = raster.canvas;
           const lines = await pool.recognize(canvas);
-          if (lines.length) item.ocr = {lines, width:canvas.width, height:canvas.height, pxPerPt:raster.scale};
+          for (const line of lines) {
+            for (const word of line.words) word.t = normalizeText(word.t);
+            line.text = line.words.map(w => w.t).join(" ");
+            repairOcrSpacing(line, dictionaryScore);
+          }
+          if (useRecognizedPage(lines, item.layerInfo)) {
+            item.ocr = { lines, width:canvas.width, height:canvas.height, pxPerPt:raster.scale };
+          }
         } finally {
           if (canvas) canvas.width = canvas.height = 0;
           page.cleanup();
@@ -327,16 +338,15 @@ async function convert() {
     if (failure) throw failure.reason;
   }
 
-  const structPages = () => pages.map((p) => (p.ocr ? p.ocr : { lines: p.layer.lines, width: p.layer.width, height: p.layer.height }));
-  for (const p of structPages()) for (const l of p.lines) l.words.forEach((w) => (w.t = normalizeText(w.t)));
+  const structPages = () => pages.map(p => p.ocr || p.layer);
 
   // 4) İki kaynağı karşılaştır
   let score = makeScorer(buildBookVocab(structPages()));
-  if (scanPages.some(p => p.ocr && p.usefulLayer)) {
+  if (scanPages.some(p => p.ocr && p.layerInfo.useful)) {
     setStatus("OCR ile PDF metni kelime kelime karşılaştırılıyor…", 0.68);
     for (const p of work) {
-      if (!p.ocr || !p.usefulLayer) continue;
-      stats.fromLayer += reconcilePage(p.ocr.lines, p.layerText, { score, layerTrusted:false });
+      if (!p.ocr || !p.layerInfo.useful) continue;
+      stats.fromLayer += reconcilePage(p.ocr.lines, p.layerInfo.text, { score, layerTrusted:false });
       await tick();
     }
     score = makeScorer(buildBookVocab(structPages()));
@@ -362,30 +372,32 @@ async function convert() {
       budget -= ls.length;
       const page = await doc.getPage(p.n);
       const hiDpi = Math.min(dpi * 1.7, 520);
-      const { canvas, scale } = await renderPage(page, { dpi: hiDpi, maxSide: 4400 });
-      const f = scale / p.ocr.pxPerPt;
-      await Promise.all(ls.map(async (line) => {
-        const pad = line.h * 0.35;
-        const x = Math.max(0, (line.x0 - pad) * f), y = Math.max(0, (line.y0 - pad) * f);
-        const w = Math.min(canvas.width - x, (line.x1 - line.x0 + pad * 2) * f);
-        const h = Math.min(canvas.height - y, (line.y1 - line.y0 + pad * 2) * f);
-        if (w < 8 || h < 8) return;
-        const crop = document.createElement("canvas");
-        crop.width = Math.round(w); crop.height = Math.round(h);
-        const cx = crop.getContext("2d");
-        cx.fillStyle = "#fff"; cx.fillRect(0, 0, crop.width, crop.height);
-        cx.drawImage(canvas, x, y, w, h, 0, 0, crop.width, crop.height);
-        // tek satırın okunamaması tüm dönüşümü durdurmasın
-        const words = await pool.recognizeLine(crop).catch((e) => { console.warn("satır okunamadı", e); return null; });
-        crop.width = crop.height = 0;
-        if (words) stats.rescanFixes += applyRescan(line, words, score);
-        doneLines++;
-        stats.rescannedLines++;
-        const el = (performance.now() - tStart) / 1000;
-        setStatus(`2. tarama (şüpheli satırlar): ${doneLines}/${totalLines} · kalan yaklaşık ${fmtTime((el / doneLines) * (totalLines - doneLines))}`, 0.74 + (doneLines / Math.max(1, totalLines)) * 0.22);
-      }));
-      canvas.width = canvas.height = 0;
-      page.cleanup();
+      let raster;
+      try {
+        raster = await renderPage(page, { dpi: hiDpi, maxSide: 4400 });
+        const factor = raster.scale / p.ocr.pxPerPt;
+        // Yalnızca aynı anda okunabilecek kadar tuval oluştur; uzun
+        // sayfalarda mobil tarayıcı belleğini gereksizce tüketme.
+        for (let offset = 0; offset < ls.length; offset += pool.size) {
+          await Promise.all(ls.slice(offset, offset + pool.size).map(async line => {
+            const words = await rescanLine(pool, raster.canvas, factor, line);
+            if (words?.length) {
+              for (const word of words) word.t = normalizeText(word.t);
+              const rescanned = { words, text: "" };
+              repairOcrSpacing(rescanned, dictionaryScore);
+              stats.rescanFixes += applyRescan(line, rescanned.words, score);
+              stats.rescanFixes += repairOcrSpacing(line, dictionaryScore);
+            }
+            doneLines++;
+            stats.rescannedLines++;
+            const el = (performance.now() - tStart) / 1000;
+            setStatus(`2. tarama (şüpheli satırlar): ${doneLines}/${totalLines} · kalan yaklaşık ${fmtTime((el / doneLines) * (totalLines - doneLines))}`, 0.74 + (doneLines / totalLines) * 0.22);
+          }));
+        }
+      } finally {
+        if (raster) raster.canvas.width = raster.canvas.height = 0;
+        page.cleanup();
+      }
     }
   }
   if (pool) { await pool.terminate(); activePool = null; }
@@ -397,7 +409,7 @@ async function convert() {
   // 8) Yapıyı çıkar
   setStatus("Bölümler ve paragraflar düzenleniyor…", 0.97);
   state.pages = pages.slice(0,lastPage).map(p => {
-    if (!p.ocr) return p.layer;
+    if (!p.ocr) return { ...p.layer, unreadable: p.layerInfo?.letters === 0 };
     const { lines,width,height,pxPerPt } = p.ocr;
     const size = key => key / pxPerPt;
     return {width:size(width),height:size(height),lines:lines.map(l => ({
@@ -440,7 +452,8 @@ async function convert() {
     const labels = [covers.front && "ön kapak",covers.back && "arka kapak"].filter(Boolean);
     parts.push(labels.join(" ve ") + " renkli görsel olarak eklendi");
   }
-  if (work.length > scanPages.length) parts.push(`${work.length - scanPages.length} sayfada PDF metni korundu`);
+  const layerPages = work.filter(p => p.layerInfo.letters && !p.ocr).length;
+  if (layerPages) parts.push(`${layerPages} sayfada PDF metni korundu`);
   if (useOcr) parts.push(`${scanPages.length} sayfa Türkçe OCR ile incelendi`);
   if (repairedPages) parts.push(`${repairedPages} sayfada Türkçe kodlama düzeltildi`);
   const missing = work.filter(p => !(p.ocr || p.layer).lines.length).map(p => p.n);
@@ -450,6 +463,28 @@ async function convert() {
   parts.push(`${chapters} bölüm, ${paras} paragraf`);
   $("summary").textContent = parts.join(" · ") + ".";
   showReview(false);
+}
+
+async function rescanLine(pool, canvas, factor, line) {
+  const pad = line.h * 0.35;
+  const x = Math.max(0, (line.x0 - pad) * factor);
+  const y = Math.max(0, (line.y0 - pad) * factor);
+  const width = Math.min(canvas.width - x, (line.x1 - line.x0 + pad * 2) * factor);
+  const height = Math.min(canvas.height - y, (line.y1 - line.y0 + pad * 2) * factor);
+  if (width < 8 || height < 8) return [];
+  const crop = document.createElement("canvas");
+  crop.width = Math.round(width);
+  crop.height = Math.round(height);
+  try {
+    const ctx = crop.getContext("2d");
+    ctx.drawImage(canvas, x, y, width, height, 0, 0, crop.width, crop.height);
+    return await pool.recognizeLine(crop);
+  } catch (error) {
+    console.warn("Satır yeniden okunamadı", error);
+    return [];
+  } finally {
+    crop.width = crop.height = 0;
+  }
 }
 
 const tick = () => new Promise((r) => setTimeout(r, 0));

@@ -82,7 +82,8 @@ button:disabled { opacity: .5; cursor: default; }
 .sec-head button { padding: 6px 12px; font-size: 13px; font-family: system-ui, sans-serif; }
 .sec.removed { opacity: .35; }
 .sec.removed .sec-body { display: none; }
-.sec-body p { margin: 0; text-indent: 1.3em; text-align: justify; }
+.sec-body p { margin: 0; text-indent: 1.3em; text-align: left; text-align: start; overflow-wrap: anywhere; }
+.sec-body p.verse { text-indent: 0; }
 .sec-body p.quote { margin: 0.4em 0 0.4em 1.6em; text-indent: 0; font-size: 0.95em; }
 .sec-body p.center { text-align: center; text-indent: 0; }
 .sec-body p:focus { outline: 1px solid var(--ink); outline-offset: 3px; border-radius: 4px; }
