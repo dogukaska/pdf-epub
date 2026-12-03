@@ -107,7 +107,11 @@ test("sabit düzen her PDF sayfasını kendi ölçüsü ve sırasıyla paketler"
     for (const [width, height] of sizes) yield { width, height, image };
   }
   const meta = { title: "Işık & Gölge", lang: "tr" };
-  const blob = await buildFixedEpub(meta, pages(), { count: 3, front: true, back: true });
+  const assets = [];
+  const blob = await buildFixedEpub(meta, pages(), {
+    count: 3, front: true, back: true, onPageAsset: asset => assets.push(asset.href),
+  });
+  assert.deepEqual(assets, ["sayfa-001.png", "sayfa-001.png", "sayfa-001.png"]);
   const zip = await window.JSZip.loadAsync(new Uint8Array(await blob.arrayBuffer()));
   const opf = await zip.file("OEBPS/content.opf").async("string");
   const nav = await zip.file("OEBPS/nav.xhtml").async("string");

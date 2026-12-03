@@ -18,3 +18,11 @@ test("Picco ara tonları koyulaştırırken beyaz kâğıdı ve siyah yazıyı k
   assert.equal(strengthenPiccoInk(color), false);
   assert.deepEqual(color, original);
 });
+
+test("açık kâğıttaki koyu yazı güçlenirken harf kenarlarının tonu korunur", () => {
+  const pixels = new Uint8ClampedArray(16 * 4).fill(255);
+  pixels.set([60, 60, 60, 255, 180, 180, 180, 255]);
+  assert.equal(strengthenPiccoInk(pixels), true);
+  assert.deepEqual([...pixels.slice(0, 8)], [0, 0, 0, 255, 170, 170, 170, 255]);
+  assert.ok(pixels.slice(8).every(channel => channel === 255));
+});
