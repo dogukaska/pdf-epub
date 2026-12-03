@@ -2,7 +2,7 @@ import { openPdf, pageImageCoverage, textLayerLines, renderPage, renderCover } f
 import { createOcrPool } from "./lib/ocr.js?v=20261126e";
 import { loadDict } from "./lib/dict.js?v=20261126e";
 import { reconcilePage, buildBookVocab, makeScorer, correctWord, needsRescan, applyRescan, finalConfidence, markFragments, shouldJoin } from "./lib/reconcile.js?v=20261126e";
-import { analyze } from "./lib/layout.js?v=20261126e";
+import { analyze } from "./lib/layout.js?v=20261203a";
 import { buildEpub } from "./lib/epub.js?v=20261126f";
 import { normalizeText, hasMojibake, fixMojibake, textQuality, typography, escapeXml } from "./lib/turkish.js?v=20261126e";
 
@@ -397,10 +397,6 @@ function noteText(n) {
 function renderPreview(sections) {
   const root = $("preview");
   root.innerHTML = "";
-  lowIdx = -1;
-  reviewPage = 0;
-  $("review-source").textContent = "";
-  $("show-source").hidden = true;
   sections.forEach(s => {
     const sec = document.createElement("div");
     sec.className = "sec";
@@ -456,28 +452,36 @@ function renderPreview(sections) {
   updateLowCount();
 }
 
-let lowIdx = -1, reviewPage = 0;
+let currentLow = null;
+const reviewMarks = () => [...document.querySelectorAll("#preview .sec:not(.removed) mark")];
+
+function selectReviewMark(mark) {
+  currentLow?.classList.remove("current");
+  currentLow = mark;
+  currentLow?.classList.add("current");
+  const page = Number(currentLow?.dataset.page);
+  $("review-source").textContent = page ? `Kaynak PDF sayfası: ${page}` : "";
+  $("show-source").hidden = !page;
+}
+
 function updateLowCount() {
-  const marks = [...document.querySelectorAll("#preview .sec:not(.removed) mark")];
+  const marks = reviewMarks();
   $("low-count").textContent = marks.length;
+  $("next-low").disabled = !marks.length;
+  if (!marks.includes(currentLow)) selectReviewMark(null);
 }
 $("next-low").addEventListener("click", () => {
-  const marks = [...document.querySelectorAll("#preview .sec:not(.removed) mark")];
+  const marks = reviewMarks();
   if (!marks.length) return;
-  document.querySelectorAll("mark.current").forEach((m) => m.classList.remove("current"));
-  lowIdx = (lowIdx + 1) % marks.length;
-  const m = marks[lowIdx];
-  m.classList.add("current");
-  reviewPage = Number(m.dataset.page);
-  $("review-source").textContent = reviewPage ? `Kaynak PDF sayfası: ${reviewPage}` : "";
-  $("show-source").hidden = !reviewPage;
-  m.scrollIntoView({ behavior: "smooth", block: "center" });
+  const next = marks[(marks.indexOf(currentLow) + 1) % marks.length];
+  selectReviewMark(next);
+  next.scrollIntoView({ behavior: "smooth", block: "center" });
 });
 
 const sourceDialog = $("source-dialog");
 let sourceRequest = 0;
 $("show-source").addEventListener("click",async () => {
-  const doc = state.pdf?.doc, n = reviewPage;
+  const doc = state.pdf?.doc, n = Number(currentLow?.dataset.page);
   if (!doc || !n || sourceDialog.open) return;
   const request = ++sourceRequest;
   const title = $("source-title");
@@ -509,11 +513,12 @@ sourceDialog.addEventListener("close",() => {
   $("source-image").replaceChildren();
 });
 // Düzeltilen şüpheli kelimenin işaretini kaldır
-$("preview").addEventListener("input", (e) => {
+$("preview").addEventListener("input", () => {
   const sel = window.getSelection();
   const node = sel && sel.anchorNode;
   const mark = node && (node.nodeType === 1 ? node : node.parentElement)?.closest("mark");
-  if (mark) { mark.replaceWith(...mark.childNodes); updateLowCount(); }
+  if (mark) mark.replaceWith(...mark.childNodes);
+  updateLowCount();
 });
 
 function readSegments(el) {
