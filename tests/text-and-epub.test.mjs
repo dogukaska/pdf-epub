@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { createRequire } from "node:module";
 import { analyze } from "../lib/layout.js";
 import { hasMojibake, fixMojibake, normalizeText } from "../lib/turkish.js";
-import { buildEpub } from "../lib/epub.js";
+import { buildEpub, buildFixedEpub } from "../lib/epub.js";
 
 const require = createRequire(import.meta.url);
 globalThis.window = { JSZip: require("../vendor/jszip.min.js") };
@@ -94,4 +94,34 @@ test("EPUB Türkçe dilini, dipnotu ve yinelenen dipnot bağlarını korur", asy
   assert.match(chapterXml,/Kâğıt, rüzgâr, mûsiki/);
   assert.match(await zip.file("OEBPS/content.opf").async("string"),/<dc:language>tr<\/dc:language>/);
   await assert.rejects(buildEpub({title:"Boş"},[],null),/eklenecek metin yok/);
+});
+
+test("sabit düzen her PDF sayfasını kendi ölçüsü ve sırasıyla paketler", async () => {
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aKxQAAAAASUVORK5CYII=", "base64");
+  const image = new Blob([png], { type: "image/png" });
+  const sizes = [[800, 1067], [1024, 768], [640, 960]];
+  async function* pages() {
+    for (const [width, height] of sizes) yield { width, height, image };
+  }
+  const meta = { title: "Işık & Gölge", lang: "tr" };
+  const blob = await buildFixedEpub(meta, pages(), { count: 3, front: true, back: true });
+  const zip = await window.JSZip.loadAsync(new Uint8Array(await blob.arrayBuffer()));
+  const opf = await zip.file("OEBPS/content.opf").async("string");
+  const nav = await zip.file("OEBPS/nav.xhtml").async("string");
+  assert.equal(Object.keys(zip.files)[0], "mimetype");
+  assert.match(opf, /<dc:title>Işık &amp; Gölge<\/dc:title>/);
+  assert.match(opf, /<meta property="rendition:layout">pre-paginated<\/meta>/);
+  assert.match(opf, /<meta property="rendition:spread">none<\/meta>/);
+  assert.match(opf, /id="sayfa-001-img"[^>]+properties="cover-image"/);
+  assert.deepEqual([...opf.matchAll(/<itemref idref="([^"]+)"\/>/g)].map(match => match[1]),
+    ["sayfa-001", "sayfa-002", "sayfa-003"]);
+  assert.match(nav, /href="sayfa-001.xhtml">Ön Kapak/);
+  assert.match(nav, /href="sayfa-003.xhtml">Arka Kapak/);
+  for (const [i, [width, height]] of sizes.entries()) {
+    const path = "OEBPS/sayfa-00" + (i + 1);
+    const markup = await zip.file(path + ".xhtml").async("string");
+    assert.ok(markup.includes(`content="width=${width}, height=${height}"`));
+    assert.deepEqual(await zip.file(path + ".png").async("nodebuffer"), png);
+  }
+  await assert.rejects(buildFixedEpub(meta, pages(), { count: 4 }), /bütün PDF sayfaları/);
 });

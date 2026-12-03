@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#efede8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1f2022" media="(prefers-color-scheme: dark)">
 <script src="/theme.js?v=20261126c"></script>
-<link rel="stylesheet" href="style.css?v=20261129c">
+<link rel="stylesheet" href="style.css?v=20261203b">
 <script src="vendor/jszip.min.js"></script>
 <script src="vendor/tesseract/tesseract.min.js"></script>
 <link rel="stylesheet" href="/ui-compact.css?v=20261126d">
@@ -42,7 +42,7 @@
       <label>Çevirmen <small>(isteğe bağlı)</small><input id="m-translator" type="text"></label>
       <label>Yayınevi <small>(isteğe bağlı)</small><input id="m-publisher" type="text"></label>
     </div>
-    <details class="adv">
+    <details class="adv" id="reading-options">
       <summary>Gelişmiş ayarlar</summary>
       <label>Okuma yöntemi
         <select id="o-mode">
@@ -59,6 +59,13 @@
       </label>
     </details>
     <p id="pdf-info" class="hint"></p>
+    <label class="page-layout" for="page-layout">Sayfa düzeni
+      <select id="page-layout">
+        <option value="reading" selected>Okumaya uygun</option>
+        <option value="fixed">PDF görünümünü koru</option>
+      </select>
+    </label>
+    <p class="hint" id="fixed-layout-hint" hidden>Sayfalar görsel olarak aktarılır. Metin seçimi için Okumaya uygun seçeneğini kullan.</p>
     <button class="primary" id="go">Dönüştür</button>
   </section>
 
@@ -66,7 +73,7 @@
     <h2><span class="num">3</span> Dönüştürülüyor</h2>
     <div class="bar"><div id="bar-fill"></div></div>
     <p id="status" role="status">Hazırlanıyor…</p>
-    <p class="hint">Sağlam PDF metni korunur. Taranmış sayfalar Türkçe OCR ile okunur, şüpheli satırlar önerilen modda yeniden kontrol edilir.</p>
+    <p class="hint" id="reading-progress-hint">Sağlam PDF metni korunur. Taranmış sayfalar Türkçe OCR ile okunur, şüpheli satırlar önerilen modda yeniden kontrol edilir.</p>
   </section>
 
   <section class="card hidden" id="step-review">
@@ -77,12 +84,16 @@
       <button id="next-low" title="Okuma motorunun emin olmadığı bir sonraki kelimeye git">Şüpheli kelime: <span id="low-count">0</span> ›</button>
       <button id="restart">Yeni dosya</button>
     </div>
-    <p class="hint">Aşağıdaki metne dokunup düzeltme yapabilirsin. <mark>İşaretli</mark> kelimeler okuma motorunun emin olmadığı yerlerdir. Bölüm adlarını da değiştirebilir, istemediğin bölümü silebilirsin.</p>
-    <div class="actions source-actions">
+    <p class="hint" id="reading-review-hint">Aşağıdaki metne dokunup düzeltme yapabilirsin. <mark>İşaretli</mark> kelimeler okuma motorunun emin olmadığı yerlerdir. Bölüm adlarını da değiştirebilir, istemediğin bölümü silebilirsin.</p>
+    <div class="actions source-actions" id="source-actions">
       <span class="hint" id="review-source" role="status"></span>
       <button id="show-source" class="ghost" type="button" hidden>Kaynağı göster</button>
     </div>
     <div id="preview"></div>
+    <figure id="fixed-preview" hidden>
+      <img id="fixed-image" alt="PDF’nin ilk sayfası">
+      <figcaption class="hint">İlk sayfa önizlemesi</figcaption>
+    </figure>
   </section>
 </main>
 <dialog id="source-dialog" aria-labelledby="source-title">
@@ -95,6 +106,6 @@
   <p>Açık kaynak · Tesseract OCR (Türkçe), PDF.js ve JSZip kullanır · <a href="https://github.com/dogukaska/pdf-epub">GitHub</a></p>
 </footer>
 
-<script type="module" src="app.js?v=20261203a"></script>
+<script type="module" src="app.js?v=20261203b"></script>
 </body>
 </html>
