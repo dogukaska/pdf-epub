@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { textLayerLines } from "../lib/pdfsource.js";
 
-function textRun(str, x, y, width, { advance = 10, fontName = "body" } = {}) {
-  return { str, width, height: 10, transform: [advance, 0, 0, 10, x, y], fontName };
+function textRun(str, x, y, width, { advance = 10, fontName = "body", height = 10 } = {}) {
+  return { str, width, height, transform: [advance, 0, 0, height, x, y], fontName };
 }
 
 function pageWith(items) {
@@ -50,4 +50,35 @@ test("dar ama açıkça işaretlenmiş sözcük araları ve yazı tipi sınırı
     textRun("B", 48.4, 570, 7),
   ]));
   assert.deepEqual(lines.map(line => line.text), ["O gence b için", "sen de", "A B"]);
+});
+
+test("kenardaki aşırı yüksek glif komşu gövde satırlarının okuma sırasını değiştirmez", async () => {
+  const { lines } = await textLayerLines(pageWith([
+    textRun("İlk satır burada.", 40, 600, 95),
+    textRun("ı", 160, 594, 3, { height: 5 }),
+    textRun("İkinci satır burada.", 40, 586, 104),
+    textRun("�", 165, 573, 12, { height: 50 }),
+    textRun("Üçüncü satır burada.", 40, 572, 112),
+    textRun("Dördüncü satır burada.", 40, 559, 118),
+  ]));
+  assert.deepEqual(lines.filter(line => line.words.length > 1).map(line => line.words[0].t),
+    ["İlk", "İkinci", "Üçüncü", "Dördüncü"]);
+  assert.ok(lines.every((line, i) => !i || line.y0 > lines[i - 1].y0));
+  assert.equal(lines.find(line => line.text.startsWith("Üçüncü")).h, 10);
+});
+
+test("iri baş harf ve dipnot işareti kendi satırında, çift sütunlar kendi sırasındadır", async () => {
+  const { lines } = await textLayerLines(pageWith([
+    textRun("B", 35, 600, 10, { height: 36 }),
+    textRun("irinci satır gezintisi bitirdi.", 45, 600, 128),
+    textRun("¹", 173, 602, 3, { height: 5 }),
+    textRun("Sağ sütun burada başlar.", 260, 600, 135),
+    textRun("Solda ikinci satır bulunuyor.", 35, 586, 136),
+    textRun("Sağda ikinci satır bulunuyor.", 260, 586, 136),
+    textRun("Solda üçüncü satır bulunuyor.", 35, 572, 132),
+    textRun("Sağda üçüncü satır bulunuyor.", 260, 572, 132),
+  ]));
+  assert.match(lines[0].text, /^Birinci.*¹$/);
+  assert.equal(lines[0].h, 10);
+  assert.deepEqual(lines.map(line => line.column), [1, 1, 1, 2, 2, 2]);
 });
