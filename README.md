@@ -19,7 +19,7 @@ Taranmış ya da dijital PDF kitapları, Türkçe karakterleri (ı, İ, ş, ğ, 
 1. **Sayfa başına metin seçimi.** Okunabilir PDF metni korunur. Taranmış veya bozuk metin katmanlı sayfalar Türkçe OCR ile okunur. Doğrudan açılan çok sayfalı PDF’lerin ilk sayfası otomatik kapak görseli olarak eklenir ve metni de işlenir. Belge Tarayıcı’nın Kitap sekmesinde seçilen ön ve arka kapaklar EPUB’a renkli görsel olarak aktarılır.
 2. **OCR denetimi.** PDF metni, sayfanın OCR okuması ve Türkçe sözlük karşılaştırılır. Sağlam metindeki bozuk karakterler için ilgili satırlar yeniden okunur. Önerilen mod, eksik görünen taramaları farklı bir sayfa düzeniyle ve şüpheli satırları daha yüksek çözünürlükte yeniden okur. Kapak çizimlerinden çıkan düşük güvenli OCR okumaları elenir.
 3. **Sayfa düzeni.** Çift sütunlar okuma sırasına alınır. Satıra sığmadığı için bölünen kelimeler ve devam eden cümleler birleştirilir. Paragraf, başlık, diyalog ve dipnot ayrımı korunur.
-4. **Kontrol ekranı.** Şüpheli kelimeler işaretlenir ve kaynak PDF sayfası açılabilir. Bozuk kaynak karakterleri düzeltilince akışkan EPUB indirilebilir. Güvenilir metni çıkarılamayan sayfaları korumak için **PDF görünümünü koru** seçeneğini kullanabilirsin.
+4. **Kontrol ekranı.** Şüpheli kelimeler işaretlenir ve kaynak PDF sayfası açılabilir. EPUB’u indirirken bu kelimeleri düzeltebilir veya olduğu gibi bırakabilirsin. Bir sayfanın metni bütünüyle okunamadıysa eksik EPUB’u indirmeden önce onay istenir. Tüm sayfaları aktarmak için **PDF görünümünü koru** seçeneğini kullanabilirsin.
 5. **EPUB 3.** İçindekiler, tıklanabilir dipnotlar, Türkçe dil bilgisi ve yeniden akışa uygun metin üretilir.
 
 ## Lisanslar
@@ -31,3 +31,5 @@ Türkçe PDF’den EPUB’a dönüştürücünün geliştirilmesine Claude, dön
 Türkçe metnin, paragrafların ve e-okuyucu satır akışının iyileştirilmesi ve doğrulaması OpenAI Codex desteğiyle yapıldı.
 
 Kapak OCR’ının denetlenmesine, bozuk kaynak gliflerinin yerinde onarılmasına ve kaynak PDF ile regresyon testlerine OpenAI Codex katkıda bulundu.
+
+EPUB indirme akışı OpenAI Codex desteğiyle düzeltildi ve Chromium ile mobil WebKit’te doğrulandı.

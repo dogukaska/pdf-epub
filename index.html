@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#efede8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1f2022" media="(prefers-color-scheme: dark)">
 <script src="/theme.js?v=20261126c"></script>
-<link rel="stylesheet" href="style.css?v=20261203h">
+<link rel="stylesheet" href="style.css?v=20261204c">
 <script src="vendor/jszip.min.js"></script>
 <script src="vendor/tesseract/tesseract.min.js"></script>
 <link rel="stylesheet" href="/ui-compact.css?v=20261126d">
@@ -90,6 +90,7 @@
       <button id="next-low" title="Okuma motorunun emin olmadığı bir sonraki kelimeye git">Şüpheli kelime: <span id="low-count">0</span> ›</button>
       <button id="restart">Yeni dosya</button>
     </div>
+    <a class="hint" id="download-link" hidden>EPUB indirme bağlantısı</a>
     <p class="hint" id="reading-review-hint">Aşağıdaki metne dokunup düzeltme yapabilirsin. <mark>İşaretli</mark> kelimeler okuma motorunun emin olmadığı yerlerdir. Bölüm adlarını da değiştirebilir, istemediğin bölümü silebilirsin.</p>
     <div class="actions source-actions" id="source-actions">
       <span class="hint" id="review-source" role="status"></span>
@@ -108,6 +109,14 @@
     </figure>
   </section>
 </main>
+<dialog id="download-dialog" aria-labelledby="download-dialog-title" aria-describedby="download-dialog-note">
+  <strong id="download-dialog-title">Bazı sayfalar eksik</strong>
+  <p class="hint" id="download-dialog-note">Okunamayan sayfalar bu EPUB’a eklenmeyecek. Tüm sayfaları aktarmak için PDF görünümünü koru seçeneğini kullanabilirsin.</p>
+  <form method="dialog" class="actions">
+    <button autofocus>Geri dön</button>
+    <button class="primary" id="confirm-download" type="button">Yine de indir</button>
+  </form>
+</dialog>
 <dialog id="source-dialog" aria-labelledby="source-title">
   <header><strong id="source-title">Kaynak PDF</strong><button id="close-source" type="button">Kapat</button></header>
   <p id="source-status" role="status"></p>
@@ -135,6 +144,6 @@
   <p>Açık kaynak · Tesseract OCR (Türkçe), PDF.js ve JSZip kullanır · <a href="https://github.com/dogukaska/pdf-epub">GitHub</a></p>
 </footer>
 
-<script type="module" src="app.js?v=20261204b"></script>
+<script type="module" src="app.js?v=20261204c"></script>
 </body>
 </html>
