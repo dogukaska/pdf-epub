@@ -1,13 +1,13 @@
-import { openPdf, pageImageCoverage, textLayerLines, renderPage, renderCover, renderFixedPage, createVectorSource } from "./lib/pdfsource.js?v=20261203f";
+import { openPdf, inspectReadingPage, textLayerLines, renderPage, renderCover, renderFixedPage, createVectorSource } from "./lib/pdfsource.js?v=20261204b";
 import { createOcrPool } from "./lib/ocr.js?v=20261203e";
-import { loadDict } from "./lib/dict.js?v=20261126e";
+import { loadDict, dictFreq } from "./lib/dict.js?v=20261126e";
 import { reconcilePage, buildBookVocab, makeScorer, correctWord, needsRescan, applyRescan, finalConfidence, markFragments, shouldJoin, repairOcrSpacing } from "./lib/reconcile.js?v=20261203e";
-import { analyze } from "./lib/layout.js?v=20261203e";
+import { analyze } from "./lib/layout.js?v=20261204b";
 import { buildEpub, buildFixedEpub } from "./lib/epub.js?v=20261203g";
 import { renderPiccoPage } from "./lib/picco.js?v=20261203i";
 import { createJpegSource } from "./lib/original-jpeg.js?v=20261203c";
 import { normalizeText, hasMojibake, fixMojibake, typography, escapeXml } from "./lib/turkish.js?v=20261126e";
-import { assessReadingLayer, useRecognizedPage } from "./lib/reading-source.js?v=20261203e";
+import { assessReadingLayer, hasBrokenGlyph, keepsSourceText, repairBrokenGlyphs, useRecognizedPage } from "./lib/reading-source.js?v=20261204b";
 import { createDevicePreview, openReadingPreview } from "./lib/device-preview.js?v=20261203h";
 
 const $ = (id) => document.getElementById(id);
@@ -19,6 +19,7 @@ const previewPageStatus = $("fixed-preview-status");
 const devicePreview = createDevicePreview($("device-dialog"));
 let fileRequest = 0;
 let converting = false;
+let unreadablePages = [];
 
 function clearFixedResult() {
   if (!state.fixedResult) return;
@@ -218,12 +219,33 @@ function poolSize() {
   return n;
 }
 
-function showReview(fixed) {
+function showReview(fixed, unreadable = []) {
+  unreadablePages = unreadable;
+  updateReadingQuality();
   for (const id of ["next-low", "reading-review-hint", "source-actions", "preview"]) $(id).hidden = fixed;
   setStatus("Bitti.", 1);
   $("step-run").classList.add("hidden");
   $("step-review").classList.remove("hidden");
   $("step-review").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function updateReadingQuality() {
+  let message = "";
+  if (!state.fixedResult) {
+    if (unreadablePages.length) {
+      const numbers = unreadablePages.slice(0, 12).join(", ") + (unreadablePages.length > 12 ? "…" : "");
+      message = `Güvenilir metin çıkarılamayan sayfalar: ${numbers}. Tüm sayfaları korumak için Sayfa düzeni menüsünden PDF görünümünü koru seçeneğini kullan.`;
+    } else if ([...$("preview").querySelectorAll(".sec:not(.removed)")].some(section =>
+      hasBrokenGlyph(section.querySelector(".sec-title").value) || hasBrokenGlyph(section.querySelector(".sec-body").textContent)
+    )) {
+      message = "Kaynağında bozuk karakter olan kelimeler işaretlendi. Şüpheli kelime düğmesiyle kaynak sayfayı açıp düzelt veya PDF görünümünü koru seçeneğini kullan.";
+    }
+  }
+  const warning = $("reading-quality-warning");
+  warning.hidden = !message;
+  if (warning.textContent !== message) warning.textContent = message;
+  $("download").disabled = Boolean(message);
+  $("preview-epub-device").disabled = Boolean(message);
 }
 
 function bookMetadata() {
@@ -365,8 +387,8 @@ async function convert() {
     }
     setStatus(`PDF inceleniyor: sayfa ${i}/${numPages}`, (i / numPages) * 0.05);
     const page = await doc.getPage(i);
-    const cov = await pageImageCoverage(page).catch(() => 0);
     try {
+      const content = await inspectReadingPage(page).catch(() => ({ imageCoverage: 0, hasVisibleContent: true }));
       const layer = await textLayerLines(page).catch(() => {
         const {width,height} = page.getViewport({scale:1});
         return {lines:[],width,height};
@@ -389,15 +411,18 @@ async function convert() {
         line.text = line.words.map(w => w.t).join(" ");
         repairOcrSpacing(line, dictionaryScore, { textLayer: true });
       }
-      const layerInfo = assessReadingLayer(layer.lines, cov);
-      if (layerInfo.trusted) for (const line of layer.lines) for (const word of line.words) word.agree = true;
-      pages.push({ n:i, layer, layerInfo });
+      const layerInfo = assessReadingLayer(layer.lines, content.imageCoverage, dictFreq);
+      if (layerInfo.trusted) {
+        for (const line of layer.lines) for (const word of line.words) word.agree = !hasBrokenGlyph(word.t);
+      }
+      pages.push({ n:i, layer, layerInfo, content });
     } finally {
       page.cleanup();
     }
   }
   const work = pages.slice(firstPage - 1,lastPage);
-  const scanPages = work.filter(p => !p.layerInfo.trusted);
+  const scanPages = work.filter(p => p.content.hasVisibleContent && !p.layerInfo.trusted);
+  const repairPages = work.filter(p => p.layerInfo.trusted && p.layerInfo.repairable);
   const useOcr = scanPages.length > 0;
 
   // 2) Kapak
@@ -421,13 +446,15 @@ async function convert() {
   if (backCoverLast) covers.back = await loadCover(numPages,"Arka kapak");
   state.covers = covers;
 
-  const stats = { fromLayer: 0, corrected: 0, rescannedLines: 0, rescanFixes: 0 };
+  const stats = { fromLayer: 0, corrected: 0, rescannedLines: 0, rescanFixes: 0, glyphFixes: 0, acceptedRereads: 0 };
   let pool = null;
+  if (useOcr || repairPages.length) {
+    const size = Math.min(poolSize(), scanPages.length + repairPages.length);
+    pool = activePool = await createOcrPool(size, (t) => setStatus(t, 0.06), { quality: mode });
+  }
 
   // 3) OCR
   if (useOcr) {
-    const size = Math.min(poolSize(), scanPages.length);
-    pool = activePool = await createOcrPool(size, (t) => setStatus(t, 0.06), { quality: mode });
     let done = 0;
     const tStart = performance.now();
     const queue = [...scanPages];
@@ -446,7 +473,7 @@ async function convert() {
             line.text = line.words.map(w => w.t).join(" ");
             repairOcrSpacing(line, dictionaryScore);
           }
-          if (useRecognizedPage(lines, item.layerInfo)) {
+          if (useRecognizedPage(lines, item.layerInfo, dictFreq)) {
             item.ocr = { lines, width:canvas.width, height:canvas.height, pxPerPt:raster.scale };
           }
         } finally {
@@ -458,12 +485,62 @@ async function convert() {
         setStatus(`1. tarama (Türkçe OCR): sayfa ${done}/${total} · kalan yaklaşık ${fmtTime((el / done) * (total - done))}`, 0.07 + (done / total) * 0.6);
       }
     }
-    const completed = await Promise.allSettled(Array.from({ length: size }, runner));
+    const completed = await Promise.allSettled(Array.from({ length: Math.min(pool.size, scanPages.length) }, runner));
     const failure = completed.find(result => result.status === "rejected");
     if (failure) throw failure.reason;
   }
 
-  const structPages = () => pages.map(p => p.ocr || p.layer);
+  if (repairPages.length) {
+    let done = 0;
+    for (const p of repairPages) {
+      setStatus(`Kaynak karakterler denetleniyor: ${++done}/${repairPages.length}`, .68 + (done / repairPages.length) * .045);
+      const page = await doc.getPage(p.n);
+      let raster;
+      try {
+        raster = await renderPage(page, { dpi: Math.max(380, dpi), maxSide: 3200 });
+        for (const line of p.layer.lines) {
+          if (!line.words.some(w => hasBrokenGlyph(w.t))) continue;
+          const words = await rescanLine(pool, raster.canvas, raster.scale, line);
+          for (const word of words) word.t = normalizeText(word.t);
+          const read = { words, text: "" };
+          repairOcrSpacing(read, dictionaryScore);
+          stats.glyphFixes += repairBrokenGlyphs(line.words, read.words, dictFreq);
+          line.text = line.words.map(w => w.t).join(" ");
+        }
+        const pending = p.layer.lines.filter(line => line.words.some(word => hasBrokenGlyph(word.t)));
+        if (pending.length) {
+          // Full-page recognition supplies neighboring words when a tight
+          // line crop missed the edges or treated two letters as one glyph.
+          const recognized = await pool.recognize(raster.canvas).catch(() => []);
+          for (const line of recognized) {
+            for (const word of line.words) word.t = normalizeText(word.t);
+            repairOcrSpacing(line, dictionaryScore);
+          }
+          for (const line of pending) {
+            const { scale } = raster;
+            const center = (line.y0 + line.y1) * scale / 2;
+            const near = recognized.filter(other =>
+              Math.abs((other.y0 + other.y1) / 2 - center) < line.h * scale * 1.35
+              && other.x1 > line.x0 * scale && other.x0 < line.x1 * scale
+            );
+            stats.glyphFixes += repairBrokenGlyphs(line.words, near.flatMap(other => other.words), dictFreq);
+          }
+          if (pending.some(line => line.words.some(word => hasBrokenGlyph(word.t)))
+              && useRecognizedPage(recognized, p.layerInfo, dictFreq)
+              && keepsSourceText(p.layer.lines, recognized)) {
+            p.ocr = { lines: recognized, width: raster.canvas.width, height: raster.canvas.height, pxPerPt: raster.scale };
+            stats.acceptedRereads++;
+          }
+        }
+      } finally {
+        if (raster) raster.canvas.width = raster.canvas.height = 0;
+        page.cleanup();
+      }
+    }
+  }
+
+  const chosen = p => p.ocr || (p.layerInfo?.plausible ? p.layer : { ...p.layer, lines: [] });
+  const structPages = () => pages.map(chosen);
 
   // 4) İki kaynağı karşılaştır
   let score = makeScorer(buildBookVocab(structPages()));
@@ -529,12 +606,17 @@ async function convert() {
 
   for (const p of structPages()) for (const l of p.lines) l.text = l.words.map((w) => w.t).join(" ");
 
-  if (!work.some(p => (p.ocr || p.layer).lines.length)) throw Error("Okunabilir metin bulunamadı. Daha net bir PDF dene.");
+  if (!work.some(p => chosen(p).lines.length)) {
+    throw Error("Güvenilir metin bulunamadı. Sayfaları görsel olarak aktarmak için PDF görünümünü koru seçeneğini kullan.");
+  }
 
   // 8) Yapıyı çıkar
   setStatus("Bölümler ve paragraflar düzenleniyor…", 0.97);
   state.pages = pages.slice(0,lastPage).map(p => {
-    if (!p.ocr) return { ...p.layer, unreadable: p.layerInfo?.letters === 0 };
+    if (!p.ocr) {
+      const layer = chosen(p);
+      return { ...layer, unreadable: p.content?.hasVisibleContent && !layer.lines.length };
+    }
     const { lines,width,height,pxPerPt } = p.ocr;
     const size = key => key / pxPerPt;
     return {width:size(width),height:size(height),lines:lines.map(l => ({
@@ -577,17 +659,23 @@ async function convert() {
     const labels = [covers.front && "ön kapak",covers.back && "arka kapak"].filter(Boolean);
     parts.push(labels.join(" ve ") + " renkli görsel olarak eklendi");
   }
-  const layerPages = work.filter(p => p.layerInfo.letters && !p.ocr).length;
+  const layerPages = work.filter(p => p.layerInfo.plausible && !p.ocr).length;
   if (layerPages) parts.push(`${layerPages} sayfada PDF metni korundu`);
   if (useOcr) parts.push(`${scanPages.length} sayfa Türkçe OCR ile incelendi`);
+  if (stats.acceptedRereads) parts.push(`${stats.acceptedRereads} hasarlı sayfa kaynakla eşleşen OCR’dan alındı`);
   if (repairedPages) parts.push(`${repairedPages} sayfada Türkçe kodlama düzeltildi`);
-  const missing = work.filter(p => !(p.ocr || p.layer).lines.length).map(p => p.n);
-  if (missing.length) parts.push(`metin bulunamayan sayfalar: ${missing.slice(0, 12).join(", ")}${missing.length > 12 ? "…" : ""}`);
+  const blankPages = work.filter(p => !p.content.hasVisibleContent && !chosen(p).lines.length).length;
+  if (blankPages) parts.push(`${blankPages} boş sayfa`);
+  const missing = work.filter(p => p.content.hasVisibleContent && !chosen(p).lines.length
+    && !(p.n === 1 && covers.front && p.content.imageCoverage >= .8)).map(p => p.n);
+  if (stats.glyphFixes) parts.push(`${stats.glyphFixes} kaynak karakter OCR ile doğrulandı`);
+  const unresolvedWords = finalWords.filter(w => hasBrokenGlyph(w.t)).length;
+  if (unresolvedWords) parts.push(`${unresolvedWords} kelimede kaynak karakteri doğrulanamadı`);
   if (stats.corrected + stats.rescanFixes) parts.push(`${stats.corrected + stats.rescanFixes} kelime düzeltildi`);
   if (stats.rescannedLines) parts.push(`${stats.rescannedLines} satır yeniden tarandı`);
   parts.push(`${chapters} bölüm, ${paras} paragraf`);
   $("summary").textContent = parts.join(" · ") + ".";
-  showReview(false);
+  showReview(false, missing);
 }
 
 async function rescanLine(pool, canvas, factor, line) {
@@ -728,9 +816,12 @@ function updateLowCount() {
   $("low-count").textContent = marks.length;
   $("next-low").disabled = !marks.length;
   if (!marks.includes(currentLow)) selectReviewMark(null);
+  if (!$("step-review").classList.contains("hidden")) updateReadingQuality();
 }
 $("next-low").addEventListener("click", () => {
-  const marks = reviewMarks();
+  const all = reviewMarks();
+  const damaged = all.filter(mark => hasBrokenGlyph(mark.textContent));
+  const marks = damaged.length ? damaged : all;
   if (!marks.length) return;
   const next = marks[(marks.indexOf(currentLow) + 1) % marks.length];
   selectReviewMark(next);
@@ -843,7 +934,7 @@ $("download").addEventListener("click", async () => {
     console.error(e);
     alert("EPUB oluşturulamadı: " + (e.message || e));
   } finally {
-    btn.disabled = false;
+    updateReadingQuality();
     btn.textContent = "EPUB'ı indir";
   }
 });

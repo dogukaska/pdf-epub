@@ -17,9 +17,9 @@ Taranmış ya da dijital PDF kitapları, Türkçe karakterleri (ı, İ, ş, ğ, 
 ### Okumaya uygun
 
 1. **Sayfa başına metin seçimi.** Okunabilir PDF metni korunur. Taranmış veya bozuk metin katmanlı sayfalar Türkçe OCR ile okunur. Doğrudan açılan çok sayfalı PDF’lerin ilk sayfası otomatik kapak görseli olarak eklenir ve metni de işlenir. Belge Tarayıcı’nın Kitap sekmesinde seçilen ön ve arka kapaklar EPUB’a renkli görsel olarak aktarılır.
-2. **OCR denetimi.** PDF metni, sayfanın OCR okuması ve Türkçe sözlük karşılaştırılır. Önerilen mod, eksik görünen taramaları farklı bir sayfa düzeniyle ve şüpheli satırları daha yüksek çözünürlükte yeniden okur.
+2. **OCR denetimi.** PDF metni, sayfanın OCR okuması ve Türkçe sözlük karşılaştırılır. Sağlam metindeki bozuk karakterler için ilgili satırlar yeniden okunur. Önerilen mod, eksik görünen taramaları farklı bir sayfa düzeniyle ve şüpheli satırları daha yüksek çözünürlükte yeniden okur. Kapak çizimlerinden çıkan düşük güvenli OCR okumaları elenir.
 3. **Sayfa düzeni.** Çift sütunlar okuma sırasına alınır. Satıra sığmadığı için bölünen kelimeler ve devam eden cümleler birleştirilir. Paragraf, başlık, diyalog ve dipnot ayrımı korunur.
-4. **Kontrol ekranı.** Şüpheli kelimeler sarı görünür. Sonraki kelimeye geçtiğinde kaynak PDF sayfasını açabilirsin. Düşük kaliteli taramalarda gözden geçirme özellikle önemlidir.
+4. **Kontrol ekranı.** Şüpheli kelimeler işaretlenir ve kaynak PDF sayfası açılabilir. Bozuk kaynak karakterleri düzeltilince akışkan EPUB indirilebilir. Güvenilir metni çıkarılamayan sayfaları korumak için **PDF görünümünü koru** seçeneğini kullanabilirsin.
 5. **EPUB 3.** İçindekiler, tıklanabilir dipnotlar, Türkçe dil bilgisi ve yeniden akışa uygun metin üretilir.
 
 ## Lisanslar
@@ -29,3 +29,5 @@ Uygulama kodu MIT lisanslıdır. Kullanılan kütüphaneler: [PDF.js](https://gi
 Türkçe PDF’den EPUB’a dönüştürücünün geliştirilmesine Claude, dönüştürme ve renkli kapak aktarımının geliştirme ve test çalışmalarına OpenAI Codex katkıda bulundu.
 
 Türkçe metnin, paragrafların ve e-okuyucu satır akışının iyileştirilmesi ve doğrulaması OpenAI Codex desteğiyle yapıldı.
+
+Kapak OCR’ının denetlenmesine, bozuk kaynak gliflerinin yerinde onarılmasına ve kaynak PDF ile regresyon testlerine OpenAI Codex katkıda bulundu.

@@ -119,3 +119,38 @@ test("şiir dizeleri ve iki sütunun okuma sırası korunur", () => {
     "İkinci sütun yeni bir paragraf olarak sonda okunur.",
   ]);
 });
+
+test("yalnız duran kapak sayfası yayınevi imzası başlık sayılmaz ve logo simgeleri temizlenir", () => {
+  const large = (text, y0) => ({ ...line(text, y0), h: 28, y1: y0 + 28 });
+  const pages = [
+    { width: 470, height: 610, lines: [
+      large("KİTAP BAŞLIĞI", 60),
+      line("Çeviren: Deniz Örnek", 128),
+      large("@}) yayınevi", 535),
+    ] },
+    { width: 470, height: 610, lines: [
+      large("JENERİK BAŞLIK", 60),
+      line("Burada kitap metni devam ediyor.", 130),
+      line("@}) dizgesi metinde aynen kalır.", 150),
+    ] },
+  ];
+  const { sections } = analyze(pages, { coverFirst: false });
+  assert.deepEqual(sections.map(section => section.title), ["KİTAP BAŞLIĞI", "JENERİK BAŞLIK"]);
+  assert.ok(sections[0].paras.some(para => textOf(para) === "yayınevi"));
+  assert.ok(sections[1].paras.some(para => textOf(para).includes("@}) dizgesi")));
+});
+
+test("simge gürültüsü bölüm adı olmaz, Türkçe ve numaralı gerçek başlıklar korunur", () => {
+  const makePage = title => ({ width: 470, height: 610, lines: [
+    { ...line(title, 100), h: 28, y1: 128 },
+    line("İçerik bu sayfada devam ediyor.", 160),
+  ] });
+  const { sections } = analyze([
+    makePage("C# İLE PROGRAMLAMA"),
+    makePage("@#} Bölüm"),
+    makePage("3. Bölüm"),
+  ], { coverFirst: false });
+  assert.deepEqual(sections.filter(section => section.kind === "chapter").map(section => section.title),
+    ["C# İLE PROGRAMLAMA", "3. Bölüm"]);
+  assert.ok(sections.flatMap(section => section.paras).some(para => textOf(para).includes("@#} Bölüm")));
+});
