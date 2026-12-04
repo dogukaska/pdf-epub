@@ -17,9 +17,20 @@ const pageLayout = $("page-layout");
 const previewPageInput = $("fixed-preview-page");
 const previewPageStatus = $("fixed-preview-status");
 const devicePreview = createDevicePreview($("device-dialog"));
+const downloadDialog = $("download-dialog");
+const downloadLink = $("download-link");
 let fileRequest = 0;
 let converting = false;
 let unreadablePages = [];
+let downloadRevision = 0;
+
+function clearDownload() {
+  downloadRevision++;
+  if (!downloadLink.hasAttribute("href")) return;
+  URL.revokeObjectURL(downloadLink.href);
+  downloadLink.removeAttribute("href");
+  downloadLink.hidden = true;
+}
 
 function clearFixedResult() {
   if (!state.fixedResult) return;
@@ -98,12 +109,16 @@ function syncLayout() {
 }
 
 pageLayout.addEventListener("change", () => {
+  clearDownload();
   clearFixedResult();
   $("step-review").classList.add("hidden");
   $("step-run").classList.add("hidden");
   syncLayout();
 });
-for (const field of metadataFields) field.addEventListener("input", clearFixedResult);
+for (const field of metadataFields) field.addEventListener("input", () => {
+  clearDownload();
+  clearFixedResult();
+});
 syncLayout();
 
 // ---------- Dosya seçimi
@@ -126,6 +141,7 @@ async function pickFile(file, scannedCovers = null) {
   const request = ++fileRequest;
   const previous = state.pdf;
   devicePreview.close();
+  clearDownload();
   clearFixedResult();
   Object.assign(state, { file: null, pdf: null, pages: null, scannedCovers: null, covers: null, sections: null });
   for (const id of ["step-opts", "step-run", "step-review"]) $(id).classList.add("hidden");
@@ -174,6 +190,7 @@ $("go").addEventListener("click", async () => {
   converting = $("file").disabled = $("go").disabled = pageLayout.disabled = true;
   $("preview-pdf-device").disabled = true;
   for (const field of fieldsToLock) field.disabled = true;
+  clearDownload();
   clearFixedResult();
   $("step-run").classList.remove("hidden");
   $("step-review").classList.add("hidden");
@@ -234,18 +251,16 @@ function updateReadingQuality() {
   if (!state.fixedResult) {
     if (unreadablePages.length) {
       const numbers = unreadablePages.slice(0, 12).join(", ") + (unreadablePages.length > 12 ? "…" : "");
-      message = `Güvenilir metin çıkarılamayan sayfalar: ${numbers}. Tüm sayfaları korumak için Sayfa düzeni menüsünden PDF görünümünü koru seçeneğini kullan.`;
+      message = `Güvenilir metin çıkarılamayan sayfalar: ${numbers}. Bu sayfaları da EPUB’a eklemek için Sayfa düzeni menüsünden PDF görünümünü koru seçeneğini kullan.`;
     } else if ([...$("preview").querySelectorAll(".sec:not(.removed)")].some(section =>
       hasBrokenGlyph(section.querySelector(".sec-title").value) || hasBrokenGlyph(section.querySelector(".sec-body").textContent)
     )) {
-      message = "Kaynağında bozuk karakter olan kelimeler işaretlendi. Şüpheli kelime düğmesiyle kaynak sayfayı açıp düzelt veya PDF görünümünü koru seçeneğini kullan.";
+      message = "Bazı kaynak karakterler doğrulanamadı. EPUB’ı indirebilir veya Şüpheli kelime düğmesiyle bu kelimeleri kaynak sayfadan kontrol edebilirsin.";
     }
   }
   const warning = $("reading-quality-warning");
   warning.hidden = !message;
   if (warning.textContent !== message) warning.textContent = message;
-  $("download").disabled = Boolean(message);
-  $("preview-epub-device").disabled = Boolean(message);
 }
 
 function bookMetadata() {
@@ -760,6 +775,7 @@ function renderPreview(sections) {
     del.addEventListener("click", () => {
       sec.classList.toggle("removed");
       del.textContent = sec.classList.contains("removed") ? "Geri al" : "Sil";
+      clearDownload();
       updateLowCount();
     });
     head.append(inp, del);
@@ -864,10 +880,11 @@ sourceDialog.addEventListener("close",() => {
 });
 // Düzeltilen şüpheli kelimenin işaretini kaldır
 $("preview").addEventListener("input", () => {
+  clearDownload();
   const sel = window.getSelection();
   const node = sel && sel.anchorNode;
   const mark = node && (node.nodeType === 1 ? node : node.parentElement)?.closest("mark");
-  if (mark) mark.replaceWith(...mark.childNodes);
+  if (mark && !hasBrokenGlyph(mark.textContent)) mark.replaceWith(...mark.childNodes);
   updateLowCount();
 });
 
@@ -914,30 +931,40 @@ function reviewSections() {
   return sections;
 }
 
-$("download").addEventListener("click", async () => {
+$("download").addEventListener("click", () => {
+  if (downloadLink.hasAttribute("href")) downloadLink.click();
+  else if (!state.fixedResult && unreadablePages.length) downloadDialog.showModal();
+  else downloadEpub();
+});
+
+$("confirm-download").addEventListener("click", () => {
+  downloadDialog.close();
+  downloadEpub();
+});
+
+async function downloadEpub() {
   const btn = $("download");
+  const revision = downloadRevision;
   btn.disabled = true;
   btn.textContent = "Hazırlanıyor…";
   try {
     const fixed = state.fixedResult;
     const meta = fixed?.meta ?? bookMetadata();
     const blob = fixed?.blob ?? await buildEpub(meta, reviewSections(), state.covers);
+    if (revision !== downloadRevision) return;
     const suffix = fixed?.picco ? "-picco.epub" : fixed ? "-sabit-duzen.epub" : ".epub";
-    const name = asciiName(meta.title || "kitap") + suffix;
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = name;
-    document.body.append(a);
-    a.click();
-    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+    downloadLink.download = asciiName(meta.title || "kitap") + suffix;
+    downloadLink.href = URL.createObjectURL(blob);
+    downloadLink.hidden = false;
+    downloadLink.click();
   } catch (e) {
     console.error(e);
     alert("EPUB oluşturulamadı: " + (e.message || e));
   } finally {
-    updateReadingQuality();
+    btn.disabled = false;
     btn.textContent = "EPUB'ı indir";
   }
-});
+}
 
 function asciiName(s) {
   const map = { ı: "i", İ: "I", ş: "s", Ş: "S", ğ: "g", Ğ: "G", ç: "c", Ç: "C", ö: "o", Ö: "O", ü: "u", Ü: "U", â: "a", î: "i", û: "u" };
